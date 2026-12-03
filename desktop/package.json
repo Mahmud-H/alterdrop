@@ -1,0 +1,45 @@
+{
+  "name": "alterdrop-desktop",
+  "productName": "AlterDrop",
+  "version": "1.0.0",
+  "description": "Zero-config ultra-fast LAN file & text transfer between PC and Android, inspired by AlterSend",
+  "main": "src/main.js",
+  "author": "AlterDrop",
+  "license": "Apache-2.0",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/protocol.test.js",
+    "build:win": "electron-builder --win portable --x64",
+    "build:win-dir": "electron-builder --win dir --x64"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.alterdrop.desktop",
+    "productName": "AlterDrop",
+    "directories": {
+      "output": "../dist/desktop"
+    },
+    "files": [
+      "src/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "signAndEditExecutable": false,
+      "icon": "assets/icon.png"
+    },
+    "portable": {
+      "artifactName": "AlterDrop.exe"
+    }
+  }
+}

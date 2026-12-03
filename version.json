@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "versionCode": 1,
+  "minNative": 1,
+  "uiRev": 1,
+  "notes": "Initial AlterDrop v1.0.0 release with zero-code LAN auto-discovery, instant text & clipboard sync, fast streaming files, and GitHub auto-updater.",
+  "apkUrl": "https://github.com/Mahmud-H/alterdrop/releases/latest/download/AlterDrop.apk",
+  "exeUrl": "https://github.com/Mahmud-H/alterdrop/releases/latest/download/AlterDrop.exe"
+}

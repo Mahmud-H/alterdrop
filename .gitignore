@@ -1,0 +1,5 @@
+node_modules/
+android/build_tmp/
+android/*.jks
+dist/
+*.log
