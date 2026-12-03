@@ -25,8 +25,8 @@ import java.util.regex.Pattern;
 public class AndroidUpdater {
     public static final String REPO_OWNER = "Mahmud-H";
     public static final String REPO_NAME = "alterdrop";
-    public static final String APP_VERSION = "1.0.0";
-    public static final int APP_VERSION_CODE = 1;
+    public static final String APP_VERSION = "1.1.0";
+    public static final int APP_VERSION_CODE = 2;
 
     public static final String VERSION_JSON_URL =
             "https://github.com/" + REPO_OWNER + "/" + REPO_NAME + "/releases/latest/download/version.json";

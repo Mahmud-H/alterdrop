@@ -13,6 +13,8 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
+const { URL } = require('url');
 const { ConfigStore } = require('./config-store');
 const { LanEngine } = require('./lan-engine');
 const { DesktopUpdater, APP_VERSION, RELEASES_PAGE_URL } = require('./updater');
@@ -26,12 +28,90 @@ let updater = null;
 let uiReadyFlag = false;
 let uiWatchdogTimer = null;
 
+let clipboardPollTimer = null;
+let lastClipboardText = '';
+let ignoreClipboardText = null;
+const pendingSendPaths = [];
+
+function parseSendArgs(argv) {
+  const out = [];
+  if (!Array.isArray(argv)) return out;
+  const idx = argv.indexOf('--send');
+  if (idx >= 0) {
+    for (let i = idx + 1; i < argv.length; i++) {
+      if (argv[i] && !argv[i].startsWith('--') && fs.existsSync(argv[i])) {
+        out.push(argv[i]);
+      }
+    }
+  }
+  return out;
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    const paths = parseSendArgs(argv);
+    if (paths.length > 0) {
+      pendingSendPaths.push(...paths);
+      flushPendingSendPaths();
+    }
     showMainWindow();
+  });
+}
+
+function getExecutableForShortcuts() {
+  if (process.env.PORTABLE_EXECUTABLE_FILE && fs.existsSync(process.env.PORTABLE_EXECUTABLE_FILE)) {
+    return process.env.PORTABLE_EXECUTABLE_FILE;
+  }
+  return process.execPath;
+}
+
+function applyAutoStart(enabled) {
+  if (!app.isPackaged) return;
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: Boolean(enabled),
+      path: getExecutableForShortcuts(),
+      args: ['--hidden']
+    });
+  } catch (_) {}
+}
+
+function runReg(args) {
+  return new Promise((resolve) => {
+    execFile('reg.exe', args, { windowsHide: true }, () => resolve());
+  });
+}
+
+async function applyContextMenu(enabled) {
+  const keys = [
+    'HKCU\\Software\\Classes\\*\\shell\\AlterDrop',
+    'HKCU\\Software\\Classes\\Directory\\shell\\AlterDrop'
+  ];
+  if (!enabled) {
+    for (const k of keys) {
+      await runReg(['delete', k, '/f']);
+    }
+    return;
+  }
+  const exe = getExecutableForShortcuts();
+  const cmd = `"${exe}" --send "%1"`;
+  for (const k of keys) {
+    await runReg(['add', k, '/ve', '/t', 'REG_SZ', '/d', 'Send to AlterDrop', '/f']);
+    await runReg(['add', k, '/v', 'Icon', '/t', 'REG_SZ', '/d', exe, '/f']);
+    await runReg(['add', `${k}\\command`, '/ve', '/t', 'REG_SZ', '/d', cmd, '/f']);
+  }
+}
+
+function flushPendingSendPaths() {
+  if (!engine || pendingSendPaths.length === 0) return;
+  const connected = engine.getPeers().some((p) => p.connected && p.platform !== 'web');
+  if (!connected) return;
+  const batch = pendingSendPaths.splice(0, pendingSendPaths.length);
+  engine.sendFiles(batch).catch((err) => {
+    emitToRenderer('transfer-error', { message: err.message });
   });
 }
 
@@ -44,7 +124,7 @@ function getTitleBarOverlayColors(theme) {
 
 function showMainWindow() {
   if (!mainWindow) {
-    createMainWindow();
+    createMainWindow(true);
     return;
   }
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -72,16 +152,33 @@ function showDesktopNotice(title, body, onClick = null) {
   n.show();
 }
 
-function createMainWindow() {
+function loadActiveHtml() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const activeHtml = updater.getActiveHtmlPath();
+  const isCached = activeHtml !== updater.bundledHtmlPath;
+  uiReadyFlag = false;
+  clearTimeout(uiWatchdogTimer);
+  mainWindow.loadFile(activeHtml);
+  if (isCached) {
+    uiWatchdogTimer = setTimeout(() => {
+      if (!uiReadyFlag && mainWindow && !mainWindow.isDestroyed()) {
+        updater.markUiBad();
+        mainWindow.loadFile(updater.bundledHtmlPath);
+      }
+    }, 8000);
+  }
+}
+
+function createMainWindow(startVisible = true) {
   const cfg = configStore.get();
   const iconPath = path.join(__dirname, '../assets/icon.png');
 
   mainWindow = new BrowserWindow({
-    width: 520,
-    height: 760,
+    width: 540,
+    height: 780,
     minWidth: 400,
     minHeight: 560,
-    show: true,
+    show: startVisible,
     backgroundColor: cfg.theme === 'light' ? '#f5f5f5' : '#16181d',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     titleBarStyle: 'hidden',
@@ -104,23 +201,6 @@ function createMainWindow() {
   });
 }
 
-function loadActiveHtml() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  const activeHtml = updater.getActiveHtmlPath();
-  const isCached = activeHtml !== updater.bundledHtmlPath;
-  uiReadyFlag = false;
-  clearTimeout(uiWatchdogTimer);
-  mainWindow.loadFile(activeHtml);
-  if (isCached) {
-    uiWatchdogTimer = setTimeout(() => {
-      if (!uiReadyFlag && mainWindow && !mainWindow.isDestroyed()) {
-        updater.markUiBad();
-        mainWindow.loadFile(updater.bundledHtmlPath);
-      }
-    }, 8000);
-  }
-}
-
 function createTray() {
   const trayPath = path.join(__dirname, '../assets/tray.png');
   const icon = fs.existsSync(trayPath)
@@ -136,6 +216,7 @@ function createTray() {
         ? `Connected: ${peers.map((p) => p.deviceName).join(', ')}`
         : 'Searching same Wi-Fi...';
 
+    const cfg = configStore.get();
     const menu = Menu.buildFromTemplate([
       { label: statusLabel, enabled: false },
       { type: 'separator' },
@@ -148,6 +229,15 @@ function createTray() {
           } catch (_) {
             showMainWindow();
           }
+        }
+      },
+      {
+        label: 'Auto Clipboard Sync',
+        type: 'checkbox',
+        checked: Boolean(cfg.autoSyncClipboard),
+        click: (mi) => {
+          configStore.update({ autoSyncClipboard: mi.checked });
+          emitToRenderer('config-updated', configStore.get());
         }
       },
       {
@@ -177,9 +267,35 @@ function createTray() {
   tray.on('click', () => showMainWindow());
 }
 
+function startClipboardWatcher() {
+  lastClipboardText = clipboard.readText() || '';
+  clipboardPollTimer = setInterval(() => {
+    if (!configStore || !engine) return;
+    const cfg = configStore.get();
+    if (!cfg.autoSyncClipboard) return;
+    const hasPeer = engine.getPeers().some((p) => p.connected);
+    if (!hasPeer) return;
+
+    const current = clipboard.readText() || '';
+    if (!current.trim() || current.length > 100000) return;
+    if (current === lastClipboardText) return;
+    lastClipboardText = current;
+
+    if (ignoreClipboardText !== null && current === ignoreClipboardText) {
+      ignoreClipboardText = null;
+      return;
+    }
+
+    try {
+      engine.sendText(current, null);
+    } catch (_) {}
+  }, 700);
+}
+
 async function handlePasteAndSend(targetDeviceId) {
   const txt = clipboard.readText();
   if (txt && txt.trim()) {
+    lastClipboardText = txt;
     const item = engine.sendText(txt, targetDeviceId);
     return { ok: true, kind: 'text', item };
   }
@@ -202,6 +318,10 @@ function registerIpc() {
         deviceName: cfg.deviceName,
         saveDir: cfg.saveDir,
         autoCopyText: cfg.autoCopyText,
+        autoSyncClipboard: Boolean(cfg.autoSyncClipboard),
+        autoOpenLinks: Boolean(cfg.autoOpenLinks),
+        autoStart: Boolean(cfg.autoStart),
+        contextMenu: Boolean(cfg.contextMenu),
         theme: cfg.theme
       },
       appVersion: APP_VERSION,
@@ -212,12 +332,25 @@ function registerIpc() {
     };
   });
 
-  ipcMain.handle('update-config', (_e, patch) => {
+  ipcMain.handle('update-config', async (_e, patch) => {
     const allowed = {};
     if (typeof patch?.deviceName === 'string' && patch.deviceName.trim()) {
       allowed.deviceName = patch.deviceName.trim().slice(0, 40);
     }
     if (typeof patch?.autoCopyText === 'boolean') allowed.autoCopyText = patch.autoCopyText;
+    if (typeof patch?.autoSyncClipboard === 'boolean') {
+      allowed.autoSyncClipboard = patch.autoSyncClipboard;
+      lastClipboardText = clipboard.readText() || '';
+    }
+    if (typeof patch?.autoOpenLinks === 'boolean') allowed.autoOpenLinks = patch.autoOpenLinks;
+    if (typeof patch?.autoStart === 'boolean') {
+      allowed.autoStart = patch.autoStart;
+      applyAutoStart(patch.autoStart);
+    }
+    if (typeof patch?.contextMenu === 'boolean') {
+      allowed.contextMenu = patch.contextMenu;
+      await applyContextMenu(patch.contextMenu);
+    }
     if (patch?.theme === 'dark' || patch?.theme === 'light') {
       allowed.theme = patch.theme;
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.setTitleBarOverlay) {
@@ -270,6 +403,7 @@ function registerIpc() {
 
   ipcMain.handle('send-text', (_e, text, targetDeviceId) => {
     try {
+      lastClipboardText = String(text || '');
       const item = engine.sendText(text, targetDeviceId);
       return { ok: true, item };
     } catch (err) {
@@ -297,8 +431,36 @@ function registerIpc() {
   });
 
   ipcMain.handle('copy-text', (_e, text) => {
-    clipboard.writeText(String(text || ''));
+    const t = String(text || '');
+    ignoreClipboardText = t;
+    lastClipboardText = t;
+    clipboard.writeText(t);
     return { ok: true };
+  });
+
+  ipcMain.handle('copy-image', (_e, filePath) => {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) return { ok: false, error: 'Image missing' };
+      const img = nativeImage.createFromPath(filePath);
+      if (img.isEmpty()) return { ok: false, error: 'Unsupported image' };
+      clipboard.writeImage(img);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('get-preview', (_e, filePath) => {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) return { ok: false };
+      const img = nativeImage.createFromPath(filePath);
+      if (img.isEmpty()) return { ok: false };
+      const resized = img.resize({ width: 380 });
+      const b64 = resized.toJPEG(78).toString('base64');
+      return { ok: true, dataUrl: `data:image/jpeg;base64,${b64}` };
+    } catch (_) {
+      return { ok: false };
+    }
   });
 
   ipcMain.handle('open-file', async (_e, filePath) => {
@@ -350,9 +512,27 @@ function registerIpc() {
     return { ok: true };
   });
 
-  ipcMain.handle('clear-history', () => {
-    configStore.clearHistory();
-    return { ok: true };
+  ipcMain.handle('resume-transfer', (_e, transferId) => {
+    return engine.resumeTransfer(transferId);
+  });
+
+  ipcMain.handle('toggle-pin', (_e, id) => {
+    const item = configStore.togglePin(id);
+    return { ok: Boolean(item), item };
+  });
+
+  ipcMain.handle('run-speedtest', async (_e, targetDeviceId) => {
+    try {
+      const res = await engine.runSpeedTest(targetDeviceId);
+      return { ok: true, ...res };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('clear-history', (_e, includePinned) => {
+    const remaining = configStore.clearHistory(!includePinned);
+    return { ok: true, remaining };
   });
 
   ipcMain.handle('ui-ready', () => {
@@ -409,18 +589,34 @@ app.whenReady().then(async () => {
   );
   engine = new LanEngine(configStore);
 
-  engine.on('peers-changed', (peers) => emitToRenderer('peers-changed', peers));
+  const initialSend = parseSendArgs(process.argv);
+  if (initialSend.length > 0) pendingSendPaths.push(...initialSend);
+
+  engine.on('peers-changed', (peers) => {
+    emitToRenderer('peers-changed', peers);
+    flushPendingSendPaths();
+  });
   engine.on('item-sent', (item) => emitToRenderer('item-added', item));
   engine.on('item-received', (item) => {
-    if (item.kind === 'text' && configStore.get().autoCopyText) {
+    const cfg = configStore.get();
+    if (item.kind === 'text' && cfg.autoCopyText) {
+      ignoreClipboardText = item.text;
+      lastClipboardText = item.text;
       clipboard.writeText(item.text);
     }
+    if (item.kind === 'text' && cfg.autoOpenLinks) {
+      const trimmed = item.text.trim();
+      if (/^https?:\/\/\S+$/i.test(trimmed)) {
+        try {
+          const u = new URL(trimmed);
+          if (u.protocol === 'http:' || u.protocol === 'https:') {
+            shell.openExternal(u.toString());
+          }
+        } catch (_) {}
+      }
+    }
     emitToRenderer('item-added', item);
-    showDesktopNotice(
-      `Text from ${item.senderName}`,
-      item.text,
-      () => showMainWindow()
-    );
+    showDesktopNotice(`Text from ${item.senderName}`, item.text, () => showMainWindow());
   });
   engine.on('transfer-start', (item) => emitToRenderer('transfer-start', item));
   engine.on('transfer-progress', (p) => emitToRenderer('transfer-progress', p));
@@ -438,8 +634,10 @@ app.whenReady().then(async () => {
 
   await engine.start();
   registerIpc();
-  createMainWindow();
+  const startHidden = process.argv.includes('--hidden');
+  createMainWindow(!startHidden);
   createTray();
+  startClipboardWatcher();
 
   setTimeout(async () => {
     try {
@@ -463,10 +661,9 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', async () => {
   isQuitting = true;
+  clearInterval(clipboardPollTimer);
   globalShortcut.unregisterAll();
   if (engine) await engine.stop();
 });
 
-app.on('window-all-closed', () => {
-  // Keep running in Windows Tray
-});
+app.on('window-all-closed', () => {});

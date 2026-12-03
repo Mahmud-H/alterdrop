@@ -3,6 +3,8 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
+const MAX_HISTORY = 250;
+
 class ConfigStore {
   constructor(userDataDir) {
     this.dir = userDataDir || path.join(os.homedir(), '.alterdrop');
@@ -18,19 +20,34 @@ class ConfigStore {
       deviceName: os.hostname() || 'Windows PC',
       saveDir: defaultSaveDir,
       autoCopyText: true,
+      autoSyncClipboard: false,
+      autoOpenLinks: false,
+      autoStart: false,
+      contextMenu: false,
       theme: 'dark',
       history: []
     };
     try {
       if (fs.existsSync(this.configPath)) {
         const parsed = JSON.parse(fs.readFileSync(this.configPath, 'utf8'));
-        return { ...defaults, ...parsed, history: Array.isArray(parsed.history) ? parsed.history.slice(-100) : [] };
+        return {
+          ...defaults,
+          ...parsed,
+          history: this._trimHistory(Array.isArray(parsed.history) ? parsed.history : [])
+        };
       }
-    } catch (_) {
-      // Corrupt config falls back cleanly to defaults
-    }
+    } catch (_) {}
     this._saveImmediate(defaults);
     return defaults;
+  }
+
+  _trimHistory(list) {
+    if (list.length <= MAX_HISTORY) return list;
+    const pinned = list.filter((i) => i && i.pinned);
+    const unpinned = list.filter((i) => i && !i.pinned);
+    const keepUnpinned = Math.max(0, MAX_HISTORY - pinned.length);
+    const kept = new Set([...pinned, ...unpinned.slice(-keepUnpinned)]);
+    return list.filter((i) => kept.has(i));
   }
 
   _saveImmediate(obj = this.data) {
@@ -47,8 +64,8 @@ class ConfigStore {
 
   update(patch) {
     this.data = { ...this.data, ...patch };
-    if (Array.isArray(this.data.history) && this.data.history.length > 100) {
-      this.data.history = this.data.history.slice(-100);
+    if (Array.isArray(this.data.history)) {
+      this.data.history = this._trimHistory(this.data.history);
     }
     this._saveImmediate();
     return this.data;
@@ -57,21 +74,29 @@ class ConfigStore {
   addHistoryItem(item) {
     const idx = this.data.history.findIndex((h) => h.id === item.id);
     if (idx >= 0) {
-      this.data.history[idx] = { ...this.data.history[idx], ...item };
+      const prevPinned = Boolean(this.data.history[idx].pinned);
+      this.data.history[idx] = { ...this.data.history[idx], ...item, pinned: item.pinned ?? prevPinned };
     } else {
       this.data.history.push(item);
-      if (this.data.history.length > 100) {
-        this.data.history = this.data.history.slice(-100);
-      }
+      this.data.history = this._trimHistory(this.data.history);
     }
     this._saveImmediate();
-    return item;
+    return this.data.history.find((h) => h.id === item.id) || item;
   }
 
-  clearHistory() {
-    this.data.history = [];
+  togglePin(id) {
+    const idx = this.data.history.findIndex((h) => h.id === id);
+    if (idx < 0) return null;
+    this.data.history[idx].pinned = !this.data.history[idx].pinned;
     this._saveImmediate();
+    return this.data.history[idx];
+  }
+
+  clearHistory(keepPinned = true) {
+    this.data.history = keepPinned ? this.data.history.filter((h) => h && h.pinned) : [];
+    this._saveImmediate();
+    return this.data.history;
   }
 }
 
-module.exports = { ConfigStore };
+module.exports = { ConfigStore, MAX_HISTORY };

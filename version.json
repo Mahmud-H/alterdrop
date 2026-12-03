@@ -1,9 +1,9 @@
 {
-  "version": "1.0.0",
-  "versionCode": 1,
-  "minNative": 1,
-  "uiRev": 1,
-  "notes": "Initial AlterDrop v1.0.0 release with zero-code LAN auto-discovery, instant text & clipboard sync, fast streaming files, and GitHub auto-updater.",
+  "version": "1.1.0",
+  "versionCode": 2,
+  "minNative": 2,
+  "uiRev": 2,
+  "notes": "Auto clipboard sync, image previews & gallery, Windows right-click & auto-start, web browser client, search & pinned snippets, transfer resume, 4x parallel files, Wi-Fi speed test, auto-open links, custom save folder, and Quick Settings clipboard tile.",
   "apkUrl": "https://github.com/Mahmud-H/alterdrop/releases/latest/download/AlterDrop.apk",
   "exeUrl": "https://github.com/Mahmud-H/alterdrop/releases/latest/download/AlterDrop.exe"
 }

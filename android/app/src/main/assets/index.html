@@ -1,6 +1,6 @@
 <!--ALTERDROP-UI-V1-->
-<!--ALTERDROP-MIN-NATIVE:1-->
-<!--ALTERDROP-UI-REV:1-->
+<!--ALTERDROP-MIN-NATIVE:2-->
+<!--ALTERDROP-UI-REV:2-->
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -65,14 +65,9 @@
       --shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
     }
 
-    html.is-desktop {
-      --titlebar-pad: 138px;
-    }
+    html.is-desktop { --titlebar-pad: 138px; }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
     html, body {
       width: 100%;
@@ -98,7 +93,6 @@
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
 
-    /* Header */
     .header {
       display: flex;
       align-items: center;
@@ -113,113 +107,46 @@
       user-select: none;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      min-width: 0;
-    }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
 
     .logo-badge {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
+      width: 28px; height: 28px; border-radius: 8px;
       background: linear-gradient(135deg, var(--accent), var(--success));
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
       box-shadow: 0 2px 8px rgba(96, 138, 255, 0.25);
     }
 
-    .brand-title {
-      font-weight: 700;
-      font-size: 15px;
-      letter-spacing: -0.02em;
-    }
+    .brand-title { font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
 
     .device-pill {
-      font-size: 11px;
-      color: var(--text-muted);
-      background: var(--bg-subtle);
-      border: 1px solid var(--border);
-      padding: 2px 8px;
-      border-radius: 999px;
-      max-width: 140px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      cursor: pointer;
-      -webkit-app-region: no-drag;
+      font-size: 11px; color: var(--text-muted); background: var(--bg-subtle);
+      border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px;
+      max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      cursor: pointer; -webkit-app-region: no-drag;
     }
 
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      -webkit-app-region: no-drag;
-    }
+    .header-actions { display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; }
 
     .icon-btn {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg-subtle);
-      color: var(--text-2);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
+      width: 31px; height: 31px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-2);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
       transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
+    .icon-btn:hover { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+    .icon-btn:active { transform: scale(0.95); }
 
-    .icon-btn:hover {
-      background: var(--surface);
-      color: var(--text);
-      border-color: var(--border-strong);
-    }
-
-    .icon-btn:active {
-      transform: scale(0.95);
-    }
-
-    /* Peer Bar */
     .peer-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 14px;
-      background: var(--bg-subtle);
-      border-bottom: 1px solid var(--border);
-      flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 14px;
+      background: var(--bg-subtle); border-bottom: 1px solid var(--border);
     }
 
-    .peer-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex: 1;
-    }
+    .peer-status { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 
-    .dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .dot.online {
-      background: var(--success);
-      box-shadow: 0 0 0 3px var(--success-subtle);
-    }
-
-    .dot.searching {
-      background: var(--accent);
-      animation: pulse 1.6s infinite;
-    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .dot.online { background: var(--success); box-shadow: 0 0 0 3px var(--success-subtle); }
+    .dot.searching { background: var(--accent); animation: pulse 1.6s infinite; }
 
     @keyframes pulse {
       0% { box-shadow: 0 0 0 0 rgba(96, 138, 255, 0.55); }
@@ -227,109 +154,85 @@
       100% { box-shadow: 0 0 0 0 rgba(96, 138, 255, 0); }
     }
 
-    .peer-chips {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
+    .peer-chips { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
     .peer-chips::-webkit-scrollbar { display: none; }
 
     .peer-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text-2);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: all 0.15s;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text-2); font-size: 12px; font-weight: 500;
+      cursor: pointer; white-space: nowrap;
     }
+    .peer-chip.active { border-color: var(--success); background: var(--success-subtle); color: var(--text); }
+    .peer-chip small { color: var(--text-muted); font-size: 10px; font-family: ui-monospace, Consolas, monospace; }
 
-    .peer-chip.active {
-      border-color: var(--success);
-      background: var(--success-subtle);
-      color: var(--text);
-    }
-
-    .peer-chip small {
-      color: var(--text-muted);
-      font-size: 10px;
-      font-family: ui-monospace, Consolas, monospace;
-    }
-
-    .searching-text {
-      font-size: 12.5px;
-      color: var(--text-muted);
-    }
+    .searching-text { font-size: 12.5px; color: var(--text-muted); }
 
     .link-btn {
-      background: none;
-      border: none;
-      color: var(--accent);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      padding: 4px 6px;
-      border-radius: 6px;
+      background: none; border: none; color: var(--accent);
+      font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 7px; border-radius: 6px;
+      white-space: nowrap;
     }
     .link-btn:hover { background: var(--accent-subtle); }
 
+    /* Search & Filter Strip */
+    .filter-bar {
+      display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+      background: var(--bg); border-bottom: 1px solid var(--border);
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .filter-bar::-webkit-scrollbar { display: none; }
+
+    .search-box {
+      flex: 1; min-width: 110px;
+      padding: 5px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg-subtle);
+      color: var(--text); font-size: 12.5px; outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+
+    .filter-pill {
+      padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg-subtle); color: var(--text-muted);
+      font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .filter-pill.active {
+      background: var(--accent-subtle); border-color: var(--accent); color: var(--accent);
+    }
+
+    /* Update Banner */
+    .update-banner {
+      display: none; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 8px 14px;
+      background: var(--success-subtle); border-bottom: 1px solid rgba(138, 184, 109, 0.35);
+      font-size: 12.5px;
+    }
+    .update-banner.show { display: flex; }
+
+    .update-pill {
+      display: none; align-items: center; gap: 5px;
+      padding: 0 9px; height: 28px; border-radius: 999px;
+      border: 1px solid var(--success); background: var(--success-subtle); color: var(--success);
+      font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .update-pill.show { display: inline-flex; }
+
     /* Feed */
     .feed {
-      flex: 1;
-      overflow-y: auto;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      scroll-behavior: smooth;
+      flex: 1; overflow-y: auto; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth;
     }
 
     .empty-state {
-      margin: auto;
-      text-align: center;
-      max-width: 320px;
-      padding: 28px 18px;
-      border-radius: 16px;
-      border: 1px dashed var(--border-strong);
-      background: var(--bg-subtle);
+      margin: auto; text-align: center; max-width: 320px; padding: 26px 18px;
+      border-radius: 16px; border: 1px dashed var(--border-strong); background: var(--bg-subtle);
     }
+    .empty-state h3 { margin: 10px 0 6px; font-size: 15px; font-weight: 600; }
+    .empty-state p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
 
-    .empty-state h3 {
-      margin: 10px 0 6px;
-      font-size: 15px;
-      font-weight: 600;
-    }
-
-    .empty-state p {
-      margin: 0;
-      font-size: 12.5px;
-      color: var(--text-muted);
-    }
-
-    .msg-row {
-      display: flex;
-      flex-direction: column;
-      max-width: 88%;
-      animation: fadeUp 0.16s ease-out;
-    }
-
-    .msg-row.out {
-      align-self: flex-end;
-      align-items: flex-end;
-    }
-
-    .msg-row.in {
-      align-self: flex-start;
-      align-items: flex-start;
-    }
+    .msg-row { display: flex; flex-direction: column; max-width: 88%; animation: fadeUp 0.16s ease-out; }
+    .msg-row.out { align-self: flex-end; align-items: flex-end; }
+    .msg-row.in { align-self: flex-start; align-items: flex-start; }
 
     @keyframes fadeUp {
       from { opacity: 0; transform: translateY(6px); }
@@ -337,375 +240,158 @@
     }
 
     .bubble {
-      padding: 10px 12px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      background: var(--bubble-in);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-      word-break: break-word;
-      min-width: 140px;
+      padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border);
+      background: var(--bubble-in); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      word-break: break-word; min-width: 150px;
     }
-
     .msg-row.out .bubble {
-      background: var(--bubble-out);
-      border-color: var(--bubble-out-border);
+      background: var(--bubble-out); border-color: var(--bubble-out-border);
       border-bottom-right-radius: 4px;
     }
+    .msg-row.in .bubble { border-bottom-left-radius: 4px; }
+    .bubble.pinned { border-color: var(--warning); }
 
-    .msg-row.in .bubble {
-      border-bottom-left-radius: 4px;
-    }
+    .text-content { white-space: pre-wrap; font-size: 13.5px; line-height: 1.48; color: var(--text); user-select: text; }
 
-    .text-content {
-      white-space: pre-wrap;
-      font-size: 13.5px;
-      line-height: 1.48;
-      color: var(--text);
-      user-select: text;
+    .thumb-wrap {
+      margin-bottom: 8px; border-radius: 10px; overflow: hidden;
+      background: var(--bg); cursor: pointer; max-width: 240px;
     }
+    .thumb-img { display: block; width: 100%; max-height: 190px; object-fit: cover; }
 
     .bubble-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-top: 7px;
-      padding-top: 6px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-top: 7px; padding-top: 6px;
       border-top: 1px solid rgba(128, 128, 128, 0.14);
-      font-size: 11px;
-      color: var(--text-muted);
+      font-size: 11px; color: var(--text-muted);
     }
 
-    .bubble-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
+    .bubble-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 
     .mini-btn {
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text-2);
-      border-radius: 6px;
-      padding: 3px 8px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text-2);
+      border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
     }
+    .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .mini-btn.ok { border-color: var(--success); color: var(--success); }
+    .mini-btn.pin.active { border-color: var(--warning); color: var(--warning); }
 
-    .mini-btn:hover {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
-    .mini-btn.ok {
-      border-color: var(--success);
-      color: var(--success);
-    }
-
-    /* File Card */
-    .file-card {
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      min-width: 220px;
-    }
+    .file-card { display: flex; align-items: center; gap: 11px; min-width: 210px; }
 
     .ext-badge {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 11px;
-      letter-spacing: 0.03em;
-      flex-shrink: 0;
-      background: var(--accent-subtle);
-      color: var(--accent);
+      width: 40px; height: 40px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 11px; flex-shrink: 0;
+      background: var(--accent-subtle); color: var(--accent);
     }
     .ext-badge.img { background: rgba(138, 184, 109, 0.16); color: var(--success); }
     .ext-badge.vid { background: rgba(212, 160, 74, 0.16); color: var(--warning); }
     .ext-badge.err { background: var(--danger-subtle); color: var(--danger); }
 
-    .file-info {
-      flex: 1;
-      min-width: 0;
-    }
+    .file-info { flex: 1; min-width: 0; }
+    .file-name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; display: flex; gap: 8px; align-items: center; }
 
-    .file-name {
-      font-weight: 600;
-      font-size: 13px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .file-sub {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      margin-top: 2px;
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .progress-track {
-      height: 5px;
-      border-radius: 999px;
-      background: var(--bg);
-      margin-top: 7px;
-      overflow: hidden;
-    }
-
+    .progress-track { height: 5px; border-radius: 999px; background: var(--bg); margin-top: 7px; overflow: hidden; }
     .progress-fill {
-      height: 100%;
-      background: linear-gradient(90deg, var(--accent), var(--success));
-      border-radius: 999px;
-      transition: width 0.12s linear;
+      height: 100%; background: linear-gradient(90deg, var(--accent), var(--success));
+      border-radius: 999px; transition: width 0.12s linear;
     }
 
     /* Composer */
     .composer {
-      padding: 10px 12px 12px;
-      background: var(--bg-deep);
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+      padding: 9px 12px 11px; background: var(--bg-deep); border-top: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
     }
 
-    .quick-strip {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
+    .quick-strip { display: flex; gap: 8px; align-items: center; }
 
     .chip-action {
-      flex: 1;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-subtle);
-      color: var(--text);
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
+      flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border-strong);
+      background: var(--bg-subtle); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
     }
+    .chip-action:hover { background: var(--surface); border-color: var(--accent); }
 
-    .chip-action:hover {
-      background: var(--surface);
-      border-color: var(--accent);
-    }
-
-    .chip-action:active { transform: scale(0.98); }
-
-    .input-row {
-      display: flex;
-      gap: 8px;
-      align-items: flex-end;
-    }
+    .input-row { display: flex; gap: 8px; align-items: flex-end; }
 
     .text-input {
-      flex: 1;
-      min-height: 42px;
-      max-height: 120px;
-      resize: none;
-      padding: 10px 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg-subtle);
-      color: var(--text);
-      font-family: inherit;
-      font-size: 13.5px;
-      outline: none;
-      line-height: 1.4;
+      flex: 1; min-height: 42px; max-height: 120px; resize: none;
+      padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: var(--bg-subtle); color: var(--text); font-family: inherit; font-size: 13.5px;
+      outline: none; line-height: 1.4;
     }
-
-    .text-input:focus {
-      border-color: var(--accent);
-    }
+    .text-input:focus { border-color: var(--accent); }
 
     .send-btn {
-      height: 42px;
-      padding: 0 16px;
-      border-radius: 12px;
-      border: none;
-      background: var(--accent);
-      color: var(--on-accent);
-      font-weight: 600;
-      font-size: 13.5px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
+      height: 42px; padding: 0 16px; border-radius: 12px; border: none;
+      background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 13.5px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
     }
     .send-btn:hover { background: var(--accent-hover); }
-    .send-btn:active { transform: scale(0.97); }
 
-    /* Drag & Drop Overlay */
+    /* Overlays & Modals */
     .drop-overlay {
-      position: absolute;
-      inset: 0;
-      background: rgba(15, 17, 22, 0.85);
-      backdrop-filter: blur(6px);
-      z-index: 50;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
+      position: absolute; inset: 0; background: rgba(15, 17, 22, 0.85);
+      backdrop-filter: blur(6px); z-index: 50; display: none;
+      align-items: center; justify-content: center; padding: 24px;
     }
     .drop-overlay.show { display: flex; }
 
     .drop-box {
-      width: 100%;
-      max-width: 360px;
-      padding: 40px 24px;
-      border-radius: 18px;
-      border: 2px dashed var(--accent);
-      background: var(--bg-subtle);
-      text-align: center;
+      width: 100%; max-width: 360px; padding: 40px 24px; border-radius: 18px;
+      border: 2px dashed var(--accent); background: var(--bg-subtle); text-align: center;
     }
 
-    /* Settings / Manual IP Modal */
     .modal-backdrop {
-      position: absolute;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      backdrop-filter: blur(3px);
-      z-index: 60;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
+      position: absolute; inset: 0; background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(3px); z-index: 60; display: none;
+      align-items: center; justify-content: center; padding: 14px;
     }
     .modal-backdrop.show { display: flex; }
 
     .modal {
-      width: 100%;
-      max-width: 400px;
-      max-height: 85vh;
-      overflow-y: auto;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border-strong);
-      border-radius: 16px;
-      padding: 18px;
-      box-shadow: var(--shadow);
+      width: 100%; max-width: 420px; max-height: 88vh; overflow-y: auto;
+      background: var(--bg-subtle); border: 1px solid var(--border-strong);
+      border-radius: 16px; padding: 18px; box-shadow: var(--shadow);
     }
 
-    .modal-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 14px;
-    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .modal-head h3 { margin: 0; font-size: 16px; }
 
-    .field {
-      margin-bottom: 14px;
-    }
-    .field label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text-muted);
-      margin-bottom: 5px;
-    }
-
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
     .field input[type="text"] {
-      width: 100%;
-      padding: 9px 11px;
-      border-radius: 9px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 13px;
-      outline: none;
+      width: 100%; padding: 8px 11px; border-radius: 9px;
+      border: 1px solid var(--border-strong); background: var(--bg); color: var(--text);
+      font-size: 13px; outline: none;
     }
 
     .toggle-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 0;
-      border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 9px 0; border-top: 1px solid var(--border);
+    }
+
+    .card-box {
+      margin-top: 12px; padding: 12px; border-radius: 12px;
+      background: var(--bg); border: 1px solid var(--border);
     }
 
     .info-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      font-size: 11.5px;
-      font-family: ui-monospace, Consolas, monospace;
-      color: var(--text-muted);
-      word-break: break-all;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px; font-size: 11.5px; font-family: ui-monospace, Consolas, monospace;
+      color: var(--text-muted); word-break: break-all; white-space: pre-wrap;
     }
+
+    .gallery-img { max-width: 100%; max-height: 68vh; border-radius: 10px; display: block; margin: 0 auto; object-fit: contain; }
 
     .toast {
-      position: absolute;
-      top: 56px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border-strong);
-      padding: 7px 14px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      box-shadow: var(--shadow);
-      z-index: 80;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.18s;
+      position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong);
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      box-shadow: var(--shadow); z-index: 80; opacity: 0; pointer-events: none; transition: opacity 0.18s;
     }
     .toast.show { opacity: 1; }
-
-    /* Update Banner & Card */
-    .update-banner {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 8px 14px;
-      background: var(--success-subtle);
-      border-bottom: 1px solid rgba(138, 184, 109, 0.35);
-      font-size: 12.5px;
-    }
-    .update-banner.show { display: flex; }
-
-    .update-card {
-      margin-top: 12px;
-      padding: 12px;
-      border-radius: 12px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-    }
-
-    .update-pill {
-      display: none;
-      align-items: center;
-      gap: 5px;
-      padding: 0 9px;
-      height: 28px;
-      border-radius: 999px;
-      border: 1px solid var(--success);
-      background: var(--success-subtle);
-      color: var(--success);
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .update-pill.show { display: inline-flex; }
   </style>
 </head>
 <body>
@@ -722,6 +408,11 @@
       </div>
       <div class="header-actions">
         <button id="headerUpdateBtn" class="update-pill" title="Update ready">Update</button>
+        <button id="speedHeaderBtn" class="icon-btn" title="Wi-Fi Speed Test">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>
+          </svg>
+        </button>
         <button id="refreshBtn" class="icon-btn" title="Scan Wi-Fi now">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
@@ -748,6 +439,15 @@
         </div>
       </div>
       <button id="manualIpBtn" class="link-btn">+ IP</button>
+    </div>
+
+    <div class="filter-bar">
+      <input id="searchInput" class="search-box" type="search" placeholder="Search texts, links, files..." />
+      <button class="filter-pill active" data-filter="all">All</button>
+      <button class="filter-pill" data-filter="pinned">Pinned</button>
+      <button class="filter-pill" data-filter="text">Texts</button>
+      <button class="filter-pill" data-filter="media">Photos</button>
+      <button class="filter-pill" data-filter="file">Files</button>
     </div>
 
     <div id="updateBanner" class="update-banner">
@@ -797,7 +497,27 @@
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
         </svg>
         <h3 style="margin:12px 0 4px;">Drop files to send instantly</h3>
-        <p style="margin:0;color:var(--text-muted);font-size:12.5px;">Streams directly over Wi-Fi at full speed</p>
+        <p style="margin:0;color:var(--text-muted);font-size:12.5px;">4x parallel Wi-Fi streams + resume support</p>
+      </div>
+    </div>
+
+    <div id="galleryModal" class="modal-backdrop">
+      <div class="modal" style="max-width:520px;">
+        <div class="modal-head">
+          <h3 id="galleryTitle" style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:80%;">Photo</h3>
+          <button id="closeGalleryBtn" class="icon-btn">✕</button>
+        </div>
+        <img id="galleryImg" class="gallery-img" alt="Preview" />
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;">
+            <button id="galPrevBtn" class="mini-btn" style="padding:6px 12px;">← Prev</button>
+            <button id="galNextBtn" class="mini-btn" style="padding:6px 12px;">Next →</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button id="galCopyBtn" class="mini-btn ok" style="padding:6px 12px;display:none;">Copy Image</button>
+            <button id="galOpenBtn" class="mini-btn" style="padding:6px 12px;">Open File</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -807,6 +527,7 @@
           <h3>Settings</h3>
           <button id="closeSettingsBtn" class="icon-btn">✕</button>
         </div>
+
         <div class="field">
           <label>Device Name</label>
           <div style="display:flex;gap:8px;">
@@ -814,28 +535,76 @@
             <button id="saveNameBtn" class="mini-btn" style="padding:0 14px;">Save</button>
           </div>
         </div>
+
         <div id="saveDirField" class="field">
           <label>Save Received Files To</label>
-          <div style="display:flex;gap:8px;align-items:center;">
+          <div style="display:flex;gap:6px;align-items:center;">
             <input id="cfgSaveDir" type="text" readonly />
-            <button id="pickDirBtn" class="mini-btn" style="padding:9px 12px;">Browse</button>
+            <button id="pickDirBtn" class="mini-btn" style="padding:8px 11px;">Change</button>
+            <button id="resetDirBtn" class="mini-btn" style="padding:8px 10px;display:none;">Reset</button>
           </div>
         </div>
+
         <div class="toggle-row">
           <div>
             <div style="font-weight:600;font-size:13px;">Auto-Copy Incoming Text</div>
-            <div style="font-size:11.5px;color:var(--text-muted);">Automatically put received text in clipboard</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">Put received text in clipboard automatically</div>
           </div>
           <input id="cfgAutoCopy" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
         </div>
-        <div class="field" style="margin-top:12px;">
-          <label>This Device Network Info</label>
-          <div id="netInfoBox" class="info-box">Loading...</div>
+
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:600;font-size:13px;">Auto Clipboard Sync</div>
+            <div style="font-size:11.5px;color:var(--text-muted);" id="autoSyncHint">Auto-send copied text without clicking Send</div>
+          </div>
+          <input id="cfgAutoSync" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
         </div>
-        <div class="update-card">
+
+        <div id="winOnlyToggles" style="display:none;">
+          <div class="toggle-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Auto-Open Received Links</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">Open URLs sent from phone directly in browser</div>
+            </div>
+            <input id="cfgAutoOpenLinks" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
+          </div>
+          <div class="toggle-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Start with Windows (Tray)</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">Launch quietly in background on PC boot</div>
+            </div>
+            <input id="cfgAutoStart" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
+          </div>
+          <div class="toggle-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Right-Click "Send to AlterDrop"</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">Add Windows Explorer context menu shortcut</div>
+            </div>
+            <input id="cfgContextMenu" type="checkbox" style="width:18px;height:18px;accent-color:var(--accent);" />
+          </div>
+        </div>
+
+        <div class="card-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:13px;">Wi-Fi Speed Test</strong>
+            <button id="runSpeedBtn" class="mini-btn ok" style="padding:5px 11px;">Run Test</button>
+          </div>
+          <div id="speedResultText" style="font-size:12px;color:var(--text-muted);">
+            Measure real LAN transfer speed &amp; ping between devices.
+          </div>
+        </div>
+
+        <div class="field" style="margin-top:12px;">
+          <label>Network &amp; Web Browser Access</label>
+          <div id="netInfoBox" class="info-box">Loading...</div>
+          <button id="copyWebUrlBtn" class="mini-btn" style="margin-top:6px;display:none;padding:5px 10px;">Copy Browser URL</button>
+        </div>
+
+        <div class="card-box">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
             <strong style="font-size:13px;">App Update (GitHub)</strong>
-            <span id="appVersionLabel" style="font-size:11.5px;color:var(--text-muted);">v1.0.0</span>
+            <span id="appVersionLabel" style="font-size:11.5px;color:var(--text-muted);">v1.1.0</span>
           </div>
           <div id="updateStatusText" style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">
             Check GitHub Releases for the latest EXE / APK update.
@@ -850,8 +619,9 @@
             <button id="openReleasesBtn" class="mini-btn" style="padding:7px 12px;">GitHub Releases</button>
           </div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;">
-          <button id="clearHistoryBtn" class="mini-btn" style="color:var(--danger);border-color:var(--danger-subtle);padding:7px 12px;">Clear History</button>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:8px;">
+          <button id="clearHistoryBtn" class="mini-btn" style="color:var(--danger);border-color:var(--danger-subtle);padding:7px 12px;">Clear Unpinned</button>
           <span style="font-size:11px;color:var(--text-faint);">AlterDrop LAN</span>
         </div>
       </div>
@@ -887,22 +657,23 @@
         const listeners = new Set();
         let pendingCheckResolve = null;
         let pendingDownloadResolve = null;
+        let pendingSpeedResolve = null;
+
         window.__alterEvent = function (type, payloadJson) {
           let payload = payloadJson;
           if (typeof payloadJson === 'string') {
             try { payload = JSON.parse(payloadJson); } catch (_) {}
           }
           if (type === 'update-check-result' && pendingCheckResolve) {
-            const fn = pendingCheckResolve;
-            pendingCheckResolve = null;
-            fn(payload);
+            const fn = pendingCheckResolve; pendingCheckResolve = null; fn(payload);
           } else if (type === 'update-download-done' && pendingDownloadResolve) {
-            const fn = pendingDownloadResolve;
-            pendingDownloadResolve = null;
-            fn(payload);
+            const fn = pendingDownloadResolve; pendingDownloadResolve = null; fn(payload);
+          } else if (type === 'speedtest-result' && pendingSpeedResolve) {
+            const fn = pendingSpeedResolve; pendingSpeedResolve = null; fn(payload);
           }
           listeners.forEach((cb) => cb({ type, payload }));
         };
+
         const call = (fn, ...args) => {
           try {
             const raw = window.AndroidBridge[fn](...args);
@@ -911,22 +682,38 @@
             return Promise.resolve({ ok: false, error: err.message });
           }
         };
+
         return {
           platform: 'android',
           getState: () => call('getState'),
           updateConfig: (patch) => call('updateConfig', JSON.stringify(patch)),
-          pickSaveDir: () => Promise.resolve({ ok: false }),
+          pickSaveDir: () => call('pickSaveDir'),
+          resetSaveDir: () => call('resetSaveDir'),
           pickFiles: (targetId) => call('pickFiles', targetId || ''),
           sendText: (text, targetId) => call('sendText', text, targetId || ''),
           pasteAndSend: (targetId) => call('pasteAndSend', targetId || ''),
           copyText: (text) => call('copyText', text),
+          copyImage: () => Promise.resolve({ ok: false }),
+          getPreview: (uri) => call('getPreview', uri || ''),
           openFile: (path) => call('openFile', path || ''),
           showInFolder: (path) => call('openFile', path || ''),
           openUrl: (url) => call('openUrl', url),
           refreshDiscovery: () => call('refreshDiscovery'),
           connectIp: (ip, port) => call('connectIp', ip, Number(port) || 45455),
           cancelTransfer: (id) => call('cancelTransfer', id),
-          clearHistory: () => call('clearHistory'),
+          resumeTransfer: (id) => call('resumeTransfer', id),
+          togglePin: (id) => call('togglePin', id),
+          runSpeedTest: (targetId) => new Promise((resolve) => {
+            pendingSpeedResolve = resolve;
+            call('runSpeedTest', targetId || '');
+            setTimeout(() => {
+              if (pendingSpeedResolve === resolve) {
+                pendingSpeedResolve = null;
+                resolve({ ok: false, error: 'Speed test timed out' });
+              }
+            }, 30000);
+          }),
+          clearHistory: (includePinned) => call('clearHistory', Boolean(includePinned)),
           uiReady: () => call('uiReady'),
           reloadUi: () => call('reloadUi'),
           openReleases: () => call('openReleases'),
@@ -955,15 +742,25 @@
       }
 
       const state = {
-        config: { deviceName: 'Device', theme: 'dark', autoCopyText: true, saveDir: '' },
-        appVersion: '1.0.0',
+        config: {
+          deviceName: 'Device', theme: 'dark', autoCopyText: true,
+          autoSyncClipboard: false, autoOpenLinks: false, autoStart: false, contextMenu: false, saveDir: ''
+        },
+        appVersion: '1.1.0',
         updateInfo: null,
         updateDownloaded: false,
         peers: [],
         selectedPeerId: null,
         items: [],
-        networkInfo: null
+        filter: 'all',
+        search: '',
+        networkInfo: null,
+        galleryList: [],
+        galleryIdx: 0
       };
+
+      const previewCache = new Map();
+      const previewPending = new Set();
 
       const $ = (id) => document.getElementById(id);
       const feedEl = $('feed');
@@ -982,8 +779,7 @@
       function formatBytes(bytes) {
         if (!bytes || bytes <= 0) return '0 B';
         const units = ['B', 'KB', 'MB', 'GB'];
-        let i = 0;
-        let v = bytes;
+        let i = 0, v = bytes;
         while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
         return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
       }
@@ -994,17 +790,12 @@
       }
 
       function formatTime(ts) {
-        try {
-          return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } catch (_) { return ''; }
+        try { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+        catch (_) { return ''; }
       }
 
       function escapeHtml(s) {
-        return String(s || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
 
       function extractUrls(text) {
@@ -1012,9 +803,14 @@
         return m ? Array.from(new Set(m)) : [];
       }
 
+      function isImageName(name) {
+        const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+        return ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(ext);
+      }
+
       function getExtInfo(name) {
         const ext = (String(name || '').split('.').pop() || '').toUpperCase().slice(0, 4) || 'FILE';
-        if (['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF', 'HEIC'].includes(ext)) return { ext, cls: 'img' };
+        if (['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF', 'HEIC', 'BMP'].includes(ext)) return { ext, cls: 'img' };
         if (['MP4', 'MOV', 'MKV', 'WEBM', 'AVI'].includes(ext)) return { ext, cls: 'vid' };
         return { ext, cls: '' };
       }
@@ -1023,33 +819,45 @@
         document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
       }
 
+      function applyConfigToUi() {
+        $('deviceNamePill').textContent = state.config.deviceName || 'Device';
+        $('cfgDeviceName').value = state.config.deviceName || '';
+        $('cfgSaveDir').value = state.config.saveDir || 'Downloads/AlterDrop';
+        $('cfgAutoCopy').checked = Boolean(state.config.autoCopyText);
+        $('cfgAutoSync').checked = Boolean(state.config.autoSyncClipboard);
+        if (Bridge && Bridge.platform === 'windows') {
+          $('winOnlyToggles').style.display = 'block';
+          $('cfgAutoOpenLinks').checked = Boolean(state.config.autoOpenLinks);
+          $('cfgAutoStart').checked = Boolean(state.config.autoStart);
+          $('cfgContextMenu').checked = Boolean(state.config.contextMenu);
+        } else {
+          $('resetDirBtn').style.display = 'inline-block';
+          $('autoSyncHint').textContent = 'Auto-send clipboard when AlterDrop opens or regains focus';
+        }
+      }
+
       function renderPeers() {
         const connected = state.peers.filter((p) => p.connected);
         const dot = $('statusDot');
         const area = $('peerArea');
-
         if (connected.length === 0) {
           dot.className = 'dot searching';
           area.innerHTML = `<span class="searching-text">Searching same Wi-Fi automatically...</span>`;
           state.selectedPeerId = null;
           return;
         }
-
         dot.className = 'dot online';
         if (state.selectedPeerId && !connected.some((p) => p.deviceId === state.selectedPeerId)) {
           state.selectedPeerId = null;
         }
-
-        area.innerHTML = connected
-          .map((p) => {
-            const isActive = !state.selectedPeerId || state.selectedPeerId === p.deviceId;
-            return `<button class="peer-chip ${isActive ? 'active' : ''}" data-peer="${escapeHtml(p.deviceId)}">
-              <span>${p.platform === 'windows' ? '💻' : '📱'} ${escapeHtml(p.deviceName)}</span>
-              <small>${escapeHtml(p.ip || '')}</small>
-            </button>`;
-          })
-          .join('');
-
+        area.innerHTML = connected.map((p) => {
+          const isActive = !state.selectedPeerId || state.selectedPeerId === p.deviceId;
+          const ico = p.platform === 'windows' ? '💻' : p.platform === 'web' ? '🌐' : '📱';
+          return `<button class="peer-chip ${isActive ? 'active' : ''}" data-peer="${escapeHtml(p.deviceId)}">
+            <span>${ico} ${escapeHtml(p.deviceName)}</span>
+            <small>${escapeHtml(p.ip || '')}</small>
+          </button>`;
+        }).join('');
         area.querySelectorAll('.peer-chip').forEach((btn) => {
           btn.addEventListener('click', () => {
             const pid = btn.getAttribute('data-peer');
@@ -1059,16 +867,51 @@
         });
       }
 
+      function getFilteredItems() {
+        const q = state.search.trim().toLowerCase();
+        return state.items.filter((it) => {
+          if (state.filter === 'pinned' && !it.pinned) return false;
+          if (state.filter === 'text' && it.kind !== 'text') return false;
+          if (state.filter === 'file' && it.kind !== 'file') return false;
+          if (state.filter === 'media' && !(it.kind === 'file' && isImageName(it.name))) return false;
+          if (q) {
+            const hay = `${it.text || ''} ${it.name || ''} ${it.senderName || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
+      function loadThumbIfNeeded(item) {
+        if (!Bridge || !Bridge.getPreview || item.kind !== 'file' || item.status !== 'done' || !isImageName(item.name)) return;
+        const loc = item.filePath || item.uri;
+        if (!loc || previewCache.has(item.id) || previewPending.has(item.id)) return;
+        previewPending.add(item.id);
+        Bridge.getPreview(loc).then((res) => {
+          previewPending.delete(item.id);
+          if (res?.ok && res.dataUrl) {
+            previewCache.set(item.id, res.dataUrl);
+            const img = feedEl.querySelector(`img[data-thumb-id="${CSS.escape(item.id)}"]`);
+            if (img) {
+              img.src = res.dataUrl;
+              img.parentElement.style.display = 'block';
+            }
+          }
+        }).catch(() => previewPending.delete(item.id));
+      }
+
       function renderFeed(scrollBottom = false) {
-        if (!state.items || state.items.length === 0) {
+        const filtered = getFilteredItems();
+        if (filtered.length === 0) {
           feedEl.innerHTML = '';
           feedEl.appendChild(emptyState);
           emptyState.style.display = 'block';
           return;
         }
         emptyState.style.display = 'none';
-        feedEl.innerHTML = state.items.map((item) => renderItemHtml(item)).join('');
+        feedEl.innerHTML = filtered.map((item) => renderItemHtml(item)).join('');
         attachFeedHandlers();
+        filtered.forEach(loadThumbIfNeeded);
         if (scrollBottom) {
           feedEl.scrollTop = feedEl.scrollHeight;
         }
@@ -1077,20 +920,20 @@
       function renderItemHtml(item) {
         const dir = item.direction === 'out' ? 'out' : 'in';
         const who = dir === 'out' ? 'You' : escapeHtml(item.senderName || 'Peer');
+        const pinBtn = `<button class="mini-btn pin ${item.pinned ? 'active' : ''}" data-id="${escapeHtml(item.id)}" title="Pin">${item.pinned ? '★' : '☆'}</button>`;
+        const pinCls = item.pinned ? ' pinned' : '';
 
         if (item.kind === 'text') {
           const urls = extractUrls(item.text);
-          const urlBtns = urls
-            .slice(0, 2)
-            .map((u) => `<button class="mini-btn open-url-btn" data-url="${escapeHtml(u)}">Open Link</button>`)
-            .join('');
+          const urlBtns = urls.slice(0, 2).map((u) => `<button class="mini-btn open-url-btn" data-url="${escapeHtml(u)}">Open</button>`).join('');
           const autoTag = dir === 'in' && state.config.autoCopyText ? ' · Auto-copied' : '';
           return `<div class="msg-row ${dir}" data-id="${escapeHtml(item.id)}">
-            <div class="bubble">
+            <div class="bubble${pinCls}">
               <div class="text-content">${escapeHtml(item.text)}</div>
               <div class="bubble-meta">
                 <span>${who} · ${formatTime(item.ts)}${autoTag}</span>
                 <div class="bubble-actions">
+                  ${pinBtn}
                   ${urlBtns}
                   <button class="mini-btn copy-btn" data-id="${escapeHtml(item.id)}">Copy</button>
                 </div>
@@ -1101,33 +944,48 @@
 
         const extInfo = getExtInfo(item.name);
         const isDone = item.status === 'done';
-        const isErr = item.status === 'error';
+        const isInterrupted = item.status === 'interrupted';
+        const isErr = item.status === 'error' || isInterrupted;
         const pct = item.size > 0 ? Math.min(100, Math.round(((item.receivedBytes || 0) / item.size) * 100)) : (isDone ? 100 : 0);
         const speedStr = item.speedBps ? ` · ${formatSpeed(item.speedBps)}` : '';
         const statusText = isErr
-          ? `<span style="color:var(--danger)">${escapeHtml(item.error || 'Failed')}</span>`
+          ? `<span style="color:var(--${isInterrupted ? 'warning' : 'danger'})">${escapeHtml(item.error || (isInterrupted ? 'Paused (' + pct + '%)' : 'Failed'))}</span>`
           : isDone
           ? `${formatBytes(item.size)}${speedStr}`
           : `${formatBytes(item.receivedBytes || 0)} / ${formatBytes(item.size)} (${pct}%)${speedStr}`;
 
-        let actions = '';
+        let thumbHtml = '';
+        if (isDone && isImageName(item.name)) {
+          const cached = previewCache.get(item.id);
+          thumbHtml = `<div class="thumb-wrap" data-gal-id="${escapeHtml(item.id)}" style="display:${cached ? 'block' : 'none'}">
+            <img class="thumb-img" data-thumb-id="${escapeHtml(item.id)}" ${cached ? `src="${cached}"` : ''} alt="${escapeHtml(item.name)}" />
+          </div>`;
+        }
+
+        let actions = pinBtn;
         if (isDone) {
+          if (isImageName(item.name) && Bridge && Bridge.platform === 'windows') {
+            actions += `<button class="mini-btn copy-img-btn" data-path="${escapeHtml(item.filePath || '')}">Copy Img</button>`;
+          }
           actions += `<button class="mini-btn open-file-btn" data-path="${escapeHtml(item.filePath || '')}" data-uri="${escapeHtml(item.uri || '')}">Open</button>`;
           if (Bridge && Bridge.platform === 'windows') {
             actions += `<button class="mini-btn folder-btn" data-path="${escapeHtml(item.filePath || '')}">Folder</button>`;
           }
+        } else if (isInterrupted) {
+          actions += `<button class="mini-btn ok resume-btn" data-id="${escapeHtml(item.id)}">Resume</button>`;
         } else if (!isErr) {
-          actions += `<button class="mini-btn cancel-btn" data-id="${escapeHtml(item.id)}">Cancel</button>`;
+          actions += `<button class="mini-btn cancel-btn" data-id="${escapeHtml(item.id)}">Pause</button>`;
         }
 
         return `<div class="msg-row ${dir}" data-id="${escapeHtml(item.id)}">
-          <div class="bubble">
+          <div class="bubble${pinCls}">
+            ${thumbHtml}
             <div class="file-card">
               <div class="ext-badge ${isErr ? 'err' : extInfo.cls}">${escapeHtml(extInfo.ext)}</div>
               <div class="file-info">
                 <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
                 <div class="file-sub">${statusText}</div>
-                ${!isDone && !isErr ? `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>` : ''}
+                ${!isDone && item.status !== 'error' ? `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>` : ''}
               </div>
             </div>
             <div class="bubble-meta">
@@ -1141,38 +999,98 @@
       function attachFeedHandlers() {
         feedEl.querySelectorAll('.copy-btn').forEach((btn) => {
           btn.addEventListener('click', async () => {
-            const id = btn.getAttribute('data-id');
-            const item = state.items.find((x) => x.id === id);
+            const item = state.items.find((x) => x.id === btn.getAttribute('data-id'));
             if (!item) return;
             await Bridge.copyText(item.text);
             btn.textContent = 'Copied!';
             btn.classList.add('ok');
-            setTimeout(() => {
-              btn.textContent = 'Copy';
-              btn.classList.remove('ok');
-            }, 1400);
+            setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('ok'); }, 1400);
           });
         });
-
+        feedEl.querySelectorAll('.pin').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const res = await Bridge.togglePin(btn.getAttribute('data-id'));
+            if (res?.ok && res.item) {
+              upsertItem(res.item, false);
+            }
+          });
+        });
         feedEl.querySelectorAll('.open-url-btn').forEach((btn) => {
           btn.addEventListener('click', () => Bridge.openUrl(btn.getAttribute('data-url')));
         });
-
         feedEl.querySelectorAll('.open-file-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const target = btn.getAttribute('data-path') || btn.getAttribute('data-uri');
-            Bridge.openFile(target);
+          btn.addEventListener('click', () => Bridge.openFile(btn.getAttribute('data-path') || btn.getAttribute('data-uri')));
+        });
+        feedEl.querySelectorAll('.copy-img-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const res = await Bridge.copyImage(btn.getAttribute('data-path'));
+            showToast(res?.ok ? 'Image copied!' : (res?.error || 'Failed'));
           });
         });
-
         feedEl.querySelectorAll('.folder-btn').forEach((btn) => {
           btn.addEventListener('click', () => Bridge.showInFolder(btn.getAttribute('data-path')));
         });
-
         feedEl.querySelectorAll('.cancel-btn').forEach((btn) => {
           btn.addEventListener('click', () => Bridge.cancelTransfer(btn.getAttribute('data-id')));
         });
+        feedEl.querySelectorAll('.resume-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const res = await Bridge.resumeTransfer(btn.getAttribute('data-id'));
+            if (!res?.ok) showToast(res?.error || 'Could not resume');
+          });
+        });
+        feedEl.querySelectorAll('.thumb-wrap').forEach((wrap) => {
+          wrap.addEventListener('click', () => openGallery(wrap.getAttribute('data-gal-id')));
+        });
       }
+
+      function openGallery(itemId) {
+        const imgs = state.items.filter((it) => it.kind === 'file' && it.status === 'done' && isImageName(it.name));
+        if (imgs.length === 0) return;
+        state.galleryList = imgs;
+        state.galleryIdx = Math.max(0, imgs.findIndex((i) => i.id === itemId));
+        renderGalleryItem();
+        $('galleryModal').classList.add('show');
+      }
+
+      function renderGalleryItem() {
+        const it = state.galleryList[state.galleryIdx];
+        if (!it) return;
+        $('galleryTitle').textContent = `${it.name} (${formatBytes(it.size)})`;
+        $('galCopyBtn').style.display = Bridge && Bridge.platform === 'windows' ? 'inline-block' : 'none';
+        const cached = previewCache.get(it.id);
+        $('galleryImg').src = cached || '';
+        if (!cached && Bridge?.getPreview) {
+          Bridge.getPreview(it.filePath || it.uri).then((r) => {
+            if (r?.ok && r.dataUrl) {
+              previewCache.set(it.id, r.dataUrl);
+              $('galleryImg').src = r.dataUrl;
+            }
+          });
+        }
+      }
+
+      $('galPrevBtn').addEventListener('click', () => {
+        if (!state.galleryList.length) return;
+        state.galleryIdx = (state.galleryIdx - 1 + state.galleryList.length) % state.galleryList.length;
+        renderGalleryItem();
+      });
+      $('galNextBtn').addEventListener('click', () => {
+        if (!state.galleryList.length) return;
+        state.galleryIdx = (state.galleryIdx + 1) % state.galleryList.length;
+        renderGalleryItem();
+      });
+      $('galOpenBtn').addEventListener('click', () => {
+        const it = state.galleryList[state.galleryIdx];
+        if (it) Bridge.openFile(it.filePath || it.uri);
+      });
+      $('galCopyBtn').addEventListener('click', async () => {
+        const it = state.galleryList[state.galleryIdx];
+        if (!it) return;
+        const r = await Bridge.copyImage(it.filePath);
+        showToast(r?.ok ? 'Image copied!' : 'Copy failed');
+      });
+      $('closeGalleryBtn').addEventListener('click', () => $('galleryModal').classList.remove('show'));
 
       function upsertItem(item, scroll = true) {
         const idx = state.items.findIndex((x) => x.id === item.id);
@@ -1208,7 +1126,28 @@
         const ni = state.networkInfo;
         if (!ni) return;
         const ips = (ni.interfaces || []).map((i) => `${i.name}: ${i.address}`).join('\n') || 'Detecting...';
-        $('netInfoBox').textContent = `HTTP/WS Port: ${ni.httpPort}\nUDP Discovery: ${ni.discoveryPort || 45454}\n${ips}`;
+        let txt = `HTTP/WS Port: ${ni.httpPort}\nUDP Discovery: ${ni.discoveryPort || 45454}\n${ips}`;
+        if (ni.webUrl) {
+          txt += `\nBrowser Web URL: ${ni.webUrl}`;
+          $('copyWebUrlBtn').style.display = 'inline-block';
+        }
+        $('netInfoBox').textContent = txt;
+      }
+
+      async function runSpeedBenchmark() {
+        $('speedResultText').textContent = 'Testing Wi-Fi throughput (16 MB)...';
+        $('runSpeedBtn').disabled = true;
+        const res = await Bridge.runSpeedTest(state.selectedPeerId);
+        $('runSpeedBtn').disabled = false;
+        if (res?.ok) {
+          const msg = `${res.peerName}: Ping ${res.pingMs} ms · Down ${formatSpeed(res.downloadBps)} · Up ${formatSpeed(res.uploadBps)}`;
+          $('speedResultText').textContent = msg;
+          showToast(msg);
+        } else {
+          const err = res?.error || 'Connect to peer first';
+          $('speedResultText').textContent = err;
+          showToast(err);
+        }
       }
 
       async function sendCurrentText() {
@@ -1224,17 +1163,26 @@
         }
       }
 
-      // UI Events
       $('sendBtn').addEventListener('click', sendCurrentText);
       textInput.addEventListener('input', () => {
         textInput.style.height = 'auto';
         textInput.style.height = `${Math.min(120, textInput.scrollHeight)}px`;
       });
       textInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          sendCurrentText();
-        }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendCurrentText(); }
+      });
+
+      $('searchInput').addEventListener('input', (e) => {
+        state.search = e.target.value;
+        renderFeed(false);
+      });
+      document.querySelectorAll('.filter-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-pill').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.filter = btn.getAttribute('data-filter');
+          renderFeed(false);
+        });
       });
 
       $('pasteSendBtn').addEventListener('click', async () => {
@@ -1249,19 +1197,20 @@
 
       $('pickFilesBtn').addEventListener('click', async () => {
         const res = await Bridge.pickFiles(state.selectedPeerId);
-        if (res && !res.ok && !res.canceled) {
-          showToast(res.error || 'Could not send files');
-        }
+        if (res && !res.ok && !res.canceled) showToast(res.error || 'Could not send files');
       });
 
       $('refreshBtn').addEventListener('click', async () => {
         const res = await Bridge.refreshDiscovery();
-        if (res?.networkInfo) {
-          state.networkInfo = res.networkInfo;
-          renderNetworkInfo();
-        }
+        if (res?.networkInfo) { state.networkInfo = res.networkInfo; renderNetworkInfo(); }
         showToast('Scanning Wi-Fi...');
       });
+
+      $('speedHeaderBtn').addEventListener('click', () => {
+        openSettings();
+        runSpeedBenchmark();
+      });
+      $('runSpeedBtn').addEventListener('click', runSpeedBenchmark);
 
       $('themeBtn').addEventListener('click', async () => {
         const next = state.config.theme === 'light' ? 'dark' : 'light';
@@ -1270,16 +1219,11 @@
         await Bridge.updateConfig({ theme: next });
       });
 
-      const openSettings = () => {
-        $('cfgDeviceName').value = state.config.deviceName || '';
-        $('cfgSaveDir').value = state.config.saveDir || 'Downloads/AlterDrop';
-        $('cfgAutoCopy').checked = Boolean(state.config.autoCopyText);
-        if (Bridge.platform !== 'windows') {
-          $('saveDirField').style.display = 'none';
-        }
+      function openSettings() {
+        applyConfigToUi();
         renderNetworkInfo();
         $('settingsModal').classList.add('show');
-      };
+      }
 
       $('settingsBtn').addEventListener('click', openSettings);
       $('deviceNamePill').addEventListener('click', openSettings);
@@ -1303,18 +1247,50 @@
           $('cfgSaveDir').value = res.saveDir;
         }
       });
+      $('resetDirBtn').addEventListener('click', async () => {
+        if (!Bridge.resetSaveDir) return;
+        const res = await Bridge.resetSaveDir();
+        if (res?.ok) {
+          state.config.saveDir = res.saveDir;
+          $('cfgSaveDir').value = res.saveDir;
+          showToast('Reset to Downloads/AlterDrop');
+        }
+      });
+
+      $('copyWebUrlBtn').addEventListener('click', async () => {
+        if (state.networkInfo?.webUrl) {
+          await Bridge.copyText(state.networkInfo.webUrl);
+          showToast('Browser URL copied!');
+        }
+      });
 
       $('cfgAutoCopy').addEventListener('change', async (e) => {
         state.config.autoCopyText = e.target.checked;
         await Bridge.updateConfig({ autoCopyText: e.target.checked });
       });
+      $('cfgAutoSync').addEventListener('change', async (e) => {
+        state.config.autoSyncClipboard = e.target.checked;
+        await Bridge.updateConfig({ autoSyncClipboard: e.target.checked });
+      });
+      $('cfgAutoOpenLinks').addEventListener('change', async (e) => {
+        state.config.autoOpenLinks = e.target.checked;
+        await Bridge.updateConfig({ autoOpenLinks: e.target.checked });
+      });
+      $('cfgAutoStart').addEventListener('change', async (e) => {
+        state.config.autoStart = e.target.checked;
+        await Bridge.updateConfig({ autoStart: e.target.checked });
+      });
+      $('cfgContextMenu').addEventListener('change', async (e) => {
+        state.config.contextMenu = e.target.checked;
+        await Bridge.updateConfig({ contextMenu: e.target.checked });
+      });
 
       $('clearHistoryBtn').addEventListener('click', async () => {
-        await Bridge.clearHistory();
-        state.items = [];
-        renderFeed();
+        const res = await Bridge.clearHistory(false);
+        state.items = Array.isArray(res?.remaining) ? res.remaining : state.items.filter((i) => i.pinned);
+        renderFeed(false);
         $('settingsModal').classList.remove('show');
-        showToast('History cleared');
+        showToast('Cleared unpinned history');
       });
 
       $('manualIpBtn').addEventListener('click', () => $('manualModal').classList.add('show'));
@@ -1332,32 +1308,20 @@
         }
       });
 
-      // Desktop Drag & Drop + Paste Image
       if (Bridge && Bridge.platform === 'windows') {
         let dragDepth = 0;
         const overlay = $('dropOverlay');
-        window.addEventListener('dragenter', (e) => {
-          e.preventDefault();
-          dragDepth += 1;
-          overlay.classList.add('show');
-        });
-        window.addEventListener('dragleave', (e) => {
-          e.preventDefault();
-          dragDepth = Math.max(0, dragDepth - 1);
-          if (dragDepth === 0) overlay.classList.remove('show');
-        });
+        window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth += 1; overlay.classList.add('show'); });
+        window.addEventListener('dragleave', (e) => { e.preventDefault(); dragDepth = Math.max(0, dragDepth - 1); if (dragDepth === 0) overlay.classList.remove('show'); });
         window.addEventListener('dragover', (e) => e.preventDefault());
         window.addEventListener('drop', async (e) => {
-          e.preventDefault();
-          dragDepth = 0;
-          overlay.classList.remove('show');
+          e.preventDefault(); dragDepth = 0; overlay.classList.remove('show');
           const files = e.dataTransfer?.files;
           if (files && files.length > 0) {
             const res = await Bridge.sendFilesFromDrop(files, state.selectedPeerId);
             if (res && !res.ok) showToast(res.error || 'Drop transfer failed');
           }
         });
-
         window.addEventListener('paste', async (e) => {
           const items = e.clipboardData?.items;
           if (!items) return;
@@ -1378,7 +1342,79 @@
         });
       }
 
-      // Subscribe & Init
+      function handleUpdateInfo(info) {
+        if (!info || (!info.ok && info.ok !== undefined)) {
+          $('updateStatusText').textContent = info?.error || 'Could not reach GitHub right now.';
+          return;
+        }
+        state.updateInfo = info;
+        if (info.hasUpdate) {
+          $('headerUpdateBtn').textContent = `Update v${info.latestVersion}`;
+          $('headerUpdateBtn').classList.add('show');
+          $('updateBannerText').textContent = `AlterDrop v${info.latestVersion} is ready!`;
+          $('updateBannerBtn').textContent = state.updateDownloaded ? 'Install Now' : 'Update Now';
+          $('updateBanner').classList.add('show');
+          $('updateStatusText').textContent = `New version v${info.latestVersion} available${info.notes ? ': ' + info.notes : ''}`;
+          $('doUpdateBtn').style.display = 'inline-block';
+          $('doUpdateBtn').textContent = state.updateDownloaded ? 'Install Update' : 'Download & Update';
+        } else if (info.uiUpdated) {
+          $('headerUpdateBtn').textContent = 'Reload UI';
+          $('headerUpdateBtn').classList.add('show');
+          $('updateBannerText').textContent = 'New UI features downloaded!';
+          $('updateBannerBtn').textContent = 'Apply Now';
+          $('updateBanner').classList.add('show');
+          $('updateStatusText').textContent = 'New UI update ready — click Apply Now.';
+        } else {
+          $('updateStatusText').textContent = `You are on the latest version (v${state.appVersion}) ✓`;
+          $('doUpdateBtn').style.display = 'none';
+        }
+      }
+
+      async function runUpdateFlow() {
+        if (state.updateInfo?.uiUpdated && !state.updateInfo?.hasUpdate) {
+          await Bridge.reloadUi();
+          return;
+        }
+        if (state.updateDownloaded) {
+          const inst = await Bridge.installUpdate();
+          if (!inst?.ok) showToast(inst?.error || 'Install failed');
+          return;
+        }
+        $('doUpdateBtn').disabled = true;
+        $('updateBannerBtn').disabled = true;
+        $('doUpdateBtn').textContent = 'Downloading...';
+        $('updateBannerBtn').textContent = 'Downloading...';
+        $('updateProgressWrap').style.display = 'block';
+        const dl = await Bridge.downloadUpdate();
+        $('doUpdateBtn').disabled = false;
+        $('updateBannerBtn').disabled = false;
+        if (dl?.ok) {
+          state.updateDownloaded = true;
+          $('doUpdateBtn').textContent = 'Install Update';
+          $('updateBannerBtn').textContent = 'Install Now';
+          $('updateProgressLabel').textContent = 'Download complete! Launching installer...';
+          const inst = await Bridge.installUpdate();
+          if (!inst?.ok) showToast(inst?.error || 'Tap Install Update to continue');
+        } else {
+          $('doUpdateBtn').textContent = 'Retry Update';
+          $('updateBannerBtn').textContent = 'Retry';
+          showToast(dl?.error || 'Download failed');
+        }
+      }
+
+      $('checkUpdateBtn').addEventListener('click', async () => {
+        $('updateStatusText').textContent = 'Checking GitHub Releases...';
+        const res = await Bridge.checkUpdate();
+        handleUpdateInfo(res);
+      });
+      $('doUpdateBtn').addEventListener('click', runUpdateFlow);
+      $('updateBannerBtn').addEventListener('click', runUpdateFlow);
+      $('headerUpdateBtn').addEventListener('click', () => {
+        if (state.updateInfo?.uiUpdated && !state.updateInfo?.hasUpdate) Bridge.reloadUi();
+        else openSettings();
+      });
+      $('openReleasesBtn').addEventListener('click', () => Bridge.openReleases());
+
       if (Bridge) {
         Bridge.onEvent((evt) => {
           if (!evt) return;
@@ -1388,6 +1424,9 @@
           } else if (evt.type === 'network-info') {
             state.networkInfo = evt.payload || state.networkInfo;
             renderNetworkInfo();
+          } else if (evt.type === 'config-updated' && evt.payload) {
+            state.config = { ...state.config, ...evt.payload };
+            applyConfigToUi();
           } else if (evt.type === 'history-sync') {
             if (Array.isArray(evt.payload) && state.items.length === 0) {
               state.items = evt.payload;
@@ -1400,7 +1439,12 @@
           } else if (evt.type === 'transfer-error') {
             const err = evt.payload || {};
             if (err.transferId) {
-              upsertItem({ id: err.transferId, status: 'error', error: err.message }, false);
+              upsertItem({
+                id: err.transferId,
+                status: err.resumable ? 'interrupted' : 'error',
+                receivedBytes: err.receivedBytes,
+                error: err.message
+              }, false);
             }
             showToast(err.message || 'Transfer error');
           } else if (evt.type === 'update-available') {
@@ -1413,92 +1457,16 @@
           }
         });
 
-        function handleUpdateInfo(info) {
-          if (!info || !info.ok && info.ok !== undefined) {
-            $('updateStatusText').textContent = info?.error || 'Could not reach GitHub right now.';
-            return;
-          }
-          state.updateInfo = info;
-          if (info.hasUpdate) {
-            $('headerUpdateBtn').textContent = `Update v${info.latestVersion}`;
-            $('headerUpdateBtn').classList.add('show');
-            $('updateBannerText').textContent = `AlterDrop v${info.latestVersion} is ready!`;
-            $('updateBannerBtn').textContent = state.updateDownloaded ? 'Install Now' : 'Update Now';
-            $('updateBanner').classList.add('show');
-            $('updateStatusText').textContent = `New version v${info.latestVersion} available${info.notes ? ': ' + info.notes : ''}`;
-            $('doUpdateBtn').style.display = 'inline-block';
-            $('doUpdateBtn').textContent = state.updateDownloaded ? 'Install Update' : 'Download & Update';
-          } else if (info.uiUpdated) {
-            $('headerUpdateBtn').textContent = 'Reload UI';
-            $('headerUpdateBtn').classList.add('show');
-            $('updateBannerText').textContent = 'New UI features downloaded!';
-            $('updateBannerBtn').textContent = 'Apply Now';
-            $('updateBanner').classList.add('show');
-            $('updateStatusText').textContent = 'New UI update ready — click Apply Now.';
-          } else {
-            $('updateStatusText').textContent = `You are on the latest version (v${state.appVersion}) ✓`;
-            $('doUpdateBtn').style.display = 'none';
-          }
-        }
-
-        async function runUpdateFlow() {
-          if (state.updateInfo?.uiUpdated && !state.updateInfo?.hasUpdate) {
-            await Bridge.reloadUi();
-            return;
-          }
-          if (state.updateDownloaded) {
-            const inst = await Bridge.installUpdate();
-            if (!inst?.ok) showToast(inst?.error || 'Install failed');
-            return;
-          }
-          $('doUpdateBtn').disabled = true;
-          $('updateBannerBtn').disabled = true;
-          $('doUpdateBtn').textContent = 'Downloading...';
-          $('updateBannerBtn').textContent = 'Downloading...';
-          $('updateProgressWrap').style.display = 'block';
-          const dl = await Bridge.downloadUpdate();
-          $('doUpdateBtn').disabled = false;
-          $('updateBannerBtn').disabled = false;
-          if (dl?.ok) {
-            state.updateDownloaded = true;
-            $('doUpdateBtn').textContent = 'Install Update';
-            $('updateBannerBtn').textContent = 'Install Now';
-            $('updateProgressLabel').textContent = 'Download complete! Launching installer...';
-            const inst = await Bridge.installUpdate();
-            if (!inst?.ok) showToast(inst?.error || 'Tap Install Update to continue');
-          } else {
-            $('doUpdateBtn').textContent = 'Retry Update';
-            $('updateBannerBtn').textContent = 'Retry';
-            showToast(dl?.error || 'Download failed');
-          }
-        }
-
-        $('checkUpdateBtn').addEventListener('click', async () => {
-          $('updateStatusText').textContent = 'Checking GitHub Releases...';
-          const res = await Bridge.checkUpdate();
-          handleUpdateInfo(res);
-        });
-        $('doUpdateBtn').addEventListener('click', runUpdateFlow);
-        $('updateBannerBtn').addEventListener('click', runUpdateFlow);
-        $('headerUpdateBtn').addEventListener('click', () => {
-          if (state.updateInfo?.uiUpdated && !state.updateInfo?.hasUpdate) {
-            Bridge.reloadUi();
-          } else {
-            $('settingsBtn').click();
-          }
-        });
-        $('openReleasesBtn').addEventListener('click', () => Bridge.openReleases());
-
         Bridge.getState().then((init) => {
           if (!init) return;
-          state.config = init.config || state.config;
+          state.config = { ...state.config, ...(init.config || {}) };
           state.appVersion = init.appVersion || state.appVersion;
           state.peers = init.peers || [];
           state.items = init.history || [];
           state.networkInfo = init.networkInfo || null;
           $('appVersionLabel').textContent = `v${state.appVersion}`;
           applyTheme(state.config.theme);
-          $('deviceNamePill').textContent = state.config.deviceName || 'Device';
+          applyConfigToUi();
           renderPeers();
           renderFeed(true);
           if (Bridge.uiReady) Bridge.uiReady();

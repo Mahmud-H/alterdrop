@@ -5,8 +5,6 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -18,6 +16,7 @@ import android.os.Binder;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 
 import org.json.JSONArray;
@@ -26,6 +25,7 @@ import org.json.JSONObject;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -42,7 +42,6 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -140,7 +139,7 @@ public class TransferService extends Service {
         super.onCreate();
         store = new AppStore(this);
         ioExecutor = Executors.newCachedThreadPool();
-        transferExecutor = Executors.newFixedThreadPool(2);
+        transferExecutor = Executors.newFixedThreadPool(4);
         scheduler = Executors.newSingleThreadScheduledExecutor();
         createNotificationChannels();
         startForegroundCompat();
@@ -156,11 +155,6 @@ public class TransferService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return binder;
-    }
-
-    @Override
-    public void onTaskRemoved(Intent rootIntent) {
-        super.onTaskRemoved(rootIntent);
     }
 
     @Override
@@ -222,6 +216,12 @@ public class TransferService extends Service {
             o.put("interfaces", NetUtils.interfacesToJson(snap));
         } catch (Exception ignored) {}
         return o;
+    }
+
+    private File getPartsDir() {
+        File d = new File(getCacheDir(), "parts");
+        if (!d.exists()) d.mkdirs();
+        return d;
     }
 
     private void createNotificationChannels() {
@@ -445,7 +445,7 @@ public class TransferService extends Service {
         } catch (Exception ignored) {}
     }
 
-    private void upsertDiscoveredPeer(PeerInfo incoming) {
+    private void upsertDiscoveredPeer(final PeerInfo incoming) {
         PeerInfo existing = peers.get(incoming.deviceId);
         WebSocketConn ws = wsByPeer.get(incoming.deviceId);
         boolean isConn = ws != null && ws.isOpen();
@@ -457,7 +457,6 @@ public class TransferService extends Service {
         notifyPeersChanged();
 
         if (!isConn && !Boolean.TRUE.equals(connectingPeers.get(incoming.deviceId))) {
-            // Give PC 800ms to dial inbound first (works through Windows Public Firewall), then try outbound
             scheduler.schedule(new Runnable() {
                 @Override
                 public void run() {
@@ -657,7 +656,7 @@ public class TransferService extends Service {
             if ("GET".equals(method) && "/api/ping".equals(path)) {
                 JSONObject id = getIdentityJson();
                 id.put("ok", true);
-                id.put("protocolVersion", 1);
+                id.put("protocolVersion", 2);
                 writeHttpJson(sock.getOutputStream(), 200, id.toString());
                 sock.close();
                 return;
@@ -665,6 +664,17 @@ public class TransferService extends Service {
 
             if ("GET".equals(method) && "/ws".equals(path)) {
                 handleIncomingWsUpgrade(sock, bis, headers, queryStr);
+                return;
+            }
+
+            if ("GET".equals(method) && path.startsWith("/api/upload-status/")) {
+                String tid = URLDecoder.decode(path.substring("/api/upload-status/".length()), "UTF-8");
+                File partFile = new File(getPartsDir(), sanitizeTransferId(tid) + ".part");
+                JSONObject st = new JSONObject();
+                st.put("exists", partFile.exists());
+                st.put("receivedBytes", partFile.exists() ? partFile.length() : 0);
+                writeHttpJson(sock.getOutputStream(), 200, st.toString());
+                sock.close();
                 return;
             }
 
@@ -676,7 +686,19 @@ public class TransferService extends Service {
 
             if ("GET".equals(method) && path.startsWith("/api/pull/")) {
                 String tid = URLDecoder.decode(path.substring("/api/pull/".length()), "UTF-8");
-                handleOutgoingPull(sock, tid);
+                handleOutgoingPull(sock, tid, headers, queryStr);
+                sock.close();
+                return;
+            }
+
+            if ("GET".equals(method) && "/api/speedtest".equals(path)) {
+                handleSpeedTestDownload(sock, queryStr);
+                sock.close();
+                return;
+            }
+
+            if ("POST".equals(method) && "/api/speedtest".equals(path)) {
+                handleSpeedTestUpload(sock, bis, headers);
                 sock.close();
                 return;
             }
@@ -686,6 +708,122 @@ public class TransferService extends Service {
         } catch (Exception ignored) {
             try { sock.close(); } catch (Exception ignored2) {}
         }
+    }
+
+    private void handleSpeedTestDownload(Socket sock, String queryStr) throws IOException {
+        Map<String, String> q = parseQuery(queryStr);
+        long bytes = 16L * 1024L * 1024L;
+        try {
+            if (q.containsKey("bytes")) {
+                bytes = Math.min(64L * 1024L * 1024L, Math.max(1024L * 1024L, Long.parseLong(q.get("bytes"))));
+            }
+        } catch (Exception ignored) {}
+
+        OutputStream out = sock.getOutputStream();
+        String hdr = "HTTP/1.1 200 OK\r\n"
+                + "Content-Type: application/octet-stream\r\n"
+                + "Content-Length: " + bytes + "\r\n"
+                + "Connection: close\r\n\r\n";
+        out.write(hdr.getBytes(StandardCharsets.US_ASCII));
+        byte[] chunk = new byte[65536];
+        for (int i = 0; i < chunk.length; i++) chunk[i] = 0x61;
+        long sent = 0;
+        while (sent < bytes) {
+            int n = (int) Math.min(chunk.length, bytes - sent);
+            out.write(chunk, 0, n);
+            sent += n;
+        }
+        out.flush();
+    }
+
+    private void handleSpeedTestUpload(Socket sock, InputStream bis, Map<String, String> headers) throws Exception {
+        long len = -1;
+        try {
+            if (headers.containsKey("content-length")) len = Long.parseLong(headers.get("content-length"));
+        } catch (Exception ignored) {}
+        byte[] buf = new byte[65536];
+        long got = 0;
+        while (len < 0 || got < len) {
+            int toRead = len < 0 ? buf.length : (int) Math.min(buf.length, len - got);
+            int n = bis.read(buf, 0, toRead);
+            if (n < 0) break;
+            got += n;
+        }
+        writeHttpJson(sock.getOutputStream(), 200, "{\"ok\":true,\"receivedBytes\":" + got + "}");
+    }
+
+    public JSONObject runSpeedTest(String targetDeviceId) {
+        JSONObject out = new JSONObject();
+        try {
+            PeerInfo peer = resolveTargetPeer(targetDeviceId);
+            if (peer == null) throw new IOException("No PC connected on the same Wi-Fi yet");
+
+            // 1. Ping
+            long pingSum = 0;
+            for (int i = 0; i < 3; i++) {
+                long t0 = System.currentTimeMillis();
+                HttpURLConnection c = (HttpURLConnection) new URL("http://" + peer.ip + ":" + peer.httpPort + "/api/ping").openConnection();
+                c.setConnectTimeout(2000);
+                c.setReadTimeout(2000);
+                c.getResponseCode();
+                c.disconnect();
+                pingSum += Math.max(1, System.currentTimeMillis() - t0);
+            }
+            long pingMs = Math.max(1, pingSum / 3);
+
+            // 2. Download from PC (16 MB)
+            long testBytes = 16L * 1024L * 1024L;
+            long dlStart = System.currentTimeMillis();
+            HttpURLConnection dlConn = (HttpURLConnection) new URL(
+                    "http://" + peer.ip + ":" + peer.httpPort + "/api/speedtest?bytes=" + testBytes).openConnection();
+            dlConn.setConnectTimeout(3000);
+            dlConn.setReadTimeout(15000);
+            long got = 0;
+            InputStream dlIn = dlConn.getInputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = dlIn.read(buf)) > 0) got += n;
+            dlIn.close();
+            dlConn.disconnect();
+            double dlSecs = Math.max(0.01, (System.currentTimeMillis() - dlStart) / 1000.0);
+            long downloadBps = (long) (got / dlSecs);
+
+            // 3. Upload to PC (16 MB)
+            long ulStart = System.currentTimeMillis();
+            HttpURLConnection ulConn = (HttpURLConnection) new URL(
+                    "http://" + peer.ip + ":" + peer.httpPort + "/api/speedtest").openConnection();
+            ulConn.setConnectTimeout(3000);
+            ulConn.setReadTimeout(15000);
+            ulConn.setDoOutput(true);
+            ulConn.setRequestMethod("POST");
+            ulConn.setFixedLengthStreamingMode(testBytes);
+            OutputStream ulOut = ulConn.getOutputStream();
+            for (int i = 0; i < buf.length; i++) buf[i] = 0x62;
+            long sent = 0;
+            while (sent < testBytes) {
+                int w = (int) Math.min(buf.length, testBytes - sent);
+                ulOut.write(buf, 0, w);
+                sent += w;
+            }
+            ulOut.flush();
+            ulOut.close();
+            ulConn.getResponseCode();
+            ulConn.disconnect();
+            double ulSecs = Math.max(0.01, (System.currentTimeMillis() - ulStart) / 1000.0);
+            long uploadBps = (long) (sent / ulSecs);
+
+            out.put("ok", true);
+            out.put("peerName", peer.deviceName);
+            out.put("pingMs", pingMs);
+            out.put("downloadBps", downloadBps);
+            out.put("uploadBps", uploadBps);
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("error", e.getMessage());
+            } catch (Exception ignored) {}
+        }
+        return out;
     }
 
     private void handleIncomingWsUpgrade(Socket sock, InputStream bis, Map<String, String> headers, String queryStr) throws Exception {
@@ -832,6 +970,20 @@ public class TransferService extends Service {
             }
         } catch (Exception ignored) {}
 
+        long totalExpected = -1;
+        try {
+            if (headers.containsKey("x-file-size")) {
+                totalExpected = Long.parseLong(headers.get("x-file-size"));
+            }
+        } catch (Exception ignored) {}
+
+        long reqOffset = 0;
+        try {
+            if (headers.containsKey("x-offset")) {
+                reqOffset = Math.max(0, Long.parseLong(headers.get("x-offset")));
+            }
+        } catch (Exception ignored) {}
+
         String rawName = headers.get("x-file-name");
         String fileName = NetUtils.sanitizeFilename(rawName != null ? rawName : ("file_" + System.currentTimeMillis()));
         String transferId = headers.containsKey("x-transfer-id") ? headers.get("x-transfer-id") : UUID.randomUUID().toString();
@@ -840,96 +992,105 @@ public class TransferService extends Service {
                 ? URLDecoder.decode(headers.get("x-sender-name"), "UTF-8") : "PC";
         String expectedSha = headers.get("x-sha256");
 
+        File partFile = new File(getPartsDir(), sanitizeTransferId(transferId) + ".part");
+        boolean appendMode = reqOffset > 0 && partFile.exists() && partFile.length() >= reqOffset;
+        long effectiveOffset = appendMode ? reqOffset : 0;
+
+        if (appendMode && partFile.length() > effectiveOffset) {
+            FileOutputStream trunc = new FileOutputStream(partFile, true);
+            trunc.getChannel().truncate(effectiveOffset);
+            trunc.close();
+        }
+
+        long displayTotal = totalExpected > 0 ? totalExpected : (contentLen >= 0 ? effectiveOffset + contentLen : 0);
+
         JSONObject startItem = new JSONObject();
         startItem.put("id", transferId);
         startItem.put("kind", "file");
         startItem.put("direction", "in");
         startItem.put("name", fileName);
-        startItem.put("size", Math.max(0, contentLen));
-        startItem.put("receivedBytes", 0);
+        startItem.put("size", displayTotal);
+        startItem.put("receivedBytes", effectiveOffset);
         startItem.put("status", "transferring");
         startItem.put("senderId", senderId);
         startItem.put("senderName", senderName);
         startItem.put("ts", System.currentTimeMillis());
         emitEvent("transfer-start", startItem);
 
-        Uri savedUri = null;
-        File fallbackFile = null;
-        OutputStream out = null;
-
+        FileOutputStream partOut = null;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/AlterDrop");
-                cv.put(MediaStore.Downloads.IS_PENDING, 1);
-                savedUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (savedUri == null) throw new IOException("Could not create MediaStore entry");
-                out = getContentResolver().openOutputStream(savedUri);
-            } else {
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AlterDrop");
-                if (!dir.exists()) dir.mkdirs();
-                fallbackFile = resolveUniqueLegacyFile(dir, fileName);
-                savedUri = Uri.fromFile(fallbackFile);
-                out = new FileOutputStream(fallbackFile);
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            if (appendMode && effectiveOffset > 0) {
+                FileInputStream pre = new FileInputStream(partFile);
+                byte[] pbuf = new byte[CHUNK_SIZE];
+                long hashed = 0;
+                while (hashed < effectiveOffset) {
+                    int r = pre.read(pbuf, 0, (int) Math.min(pbuf.length, effectiveOffset - hashed));
+                    if (r < 0) break;
+                    md.update(pbuf, 0, r);
+                    hashed += r;
+                }
+                pre.close();
             }
 
-            if (out == null) throw new IOException("Could not open output stream");
-
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            partOut = new FileOutputStream(partFile, appendMode);
             byte[] buf = new byte[CHUNK_SIZE];
-            long received = 0;
+            long receivedDelta = 0;
             long startMs = System.currentTimeMillis();
             long lastEmit = 0;
 
-            while (contentLen < 0 || received < contentLen) {
-                int toRead = contentLen < 0 ? buf.length : (int) Math.min(buf.length, contentLen - received);
+            while (contentLen < 0 || receivedDelta < contentLen) {
+                int toRead = contentLen < 0 ? buf.length : (int) Math.min(buf.length, contentLen - receivedDelta);
                 int n = bis.read(buf, 0, toRead);
                 if (n < 0) break;
-                out.write(buf, 0, n);
+                partOut.write(buf, 0, n);
                 md.update(buf, 0, n);
-                received += n;
+                receivedDelta += n;
 
+                long totalNow = effectiveOffset + receivedDelta;
                 long now = System.currentTimeMillis();
                 if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
                     lastEmit = now;
                     double secs = Math.max(0.05, (now - startMs) / 1000.0);
                     JSONObject prog = new JSONObject();
                     prog.put("transferId", transferId);
-                    prog.put("receivedBytes", received);
-                    prog.put("totalBytes", contentLen > 0 ? contentLen : received);
-                    prog.put("speedBps", (long) (received / secs));
+                    prog.put("receivedBytes", totalNow);
+                    prog.put("totalBytes", displayTotal > 0 ? displayTotal : totalNow);
+                    prog.put("speedBps", (long) (receivedDelta / secs));
                     emitEvent("transfer-progress", prog);
                 }
             }
-            out.flush();
-            out.close();
-            out = null;
+            partOut.flush();
+            partOut.close();
+            partOut = null;
+
+            long finalBytes = effectiveOffset + receivedDelta;
+            if (contentLen >= 0 && receivedDelta < contentLen) {
+                throw new IOException("Interrupted at " + finalBytes + " bytes (resumable)");
+            }
 
             String actualSha = NetUtils.toHex(md.digest());
             String expected = expectedSha != null ? expectedSha : pendingVerifications.get(transferId);
             if (expected != null && !expected.equalsIgnoreCase(actualSha)) {
+                partFile.delete();
                 throw new IOException("Checksum mismatch");
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && savedUri != null) {
-                ContentValues doneCv = new ContentValues();
-                doneCv.put(MediaStore.Downloads.IS_PENDING, 0);
-                getContentResolver().update(savedUri, doneCv, null, null);
-            }
+            Uri savedUri = commitPartFileToDestination(partFile, fileName);
+            partFile.delete();
 
             double elapsed = Math.max(0.01, (System.currentTimeMillis() - startMs) / 1000.0);
             JSONObject done = new JSONObject(startItem.toString());
-            done.put("size", received);
-            done.put("receivedBytes", received);
+            done.put("size", finalBytes);
+            done.put("receivedBytes", finalBytes);
             done.put("status", "done");
             done.put("uri", savedUri.toString());
             done.put("filePath", savedUri.toString());
             done.put("sha256", actualSha);
-            done.put("speedBps", (long) (received / elapsed));
+            done.put("speedBps", (long) (receivedDelta / elapsed));
             store.upsertHistoryItem(done);
             emitEvent("transfer-complete", done);
-            postAlertNotification("Received " + fileName, "Saved to Downloads/AlterDrop", null);
+            postAlertNotification("Received " + fileName, "Saved to " + store.getSaveDirLabel(), null);
 
             JSONObject resp = new JSONObject();
             resp.put("ok", true);
@@ -937,25 +1098,95 @@ public class TransferService extends Service {
             resp.put("sha256", actualSha);
             writeHttpJson(sock.getOutputStream(), 200, resp.toString());
         } catch (Exception e) {
-            if (out != null) {
-                try { out.close(); } catch (Exception ignored) {}
+            if (partOut != null) {
+                try { partOut.close(); } catch (Exception ignored) {}
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && savedUri != null) {
-                try { getContentResolver().delete(savedUri, null, null); } catch (Exception ignored) {}
-            } else if (fallbackFile != null && fallbackFile.exists()) {
-                fallbackFile.delete();
-            }
+            try {
+                JSONObject interrupted = new JSONObject(startItem.toString());
+                interrupted.put("status", "interrupted");
+                interrupted.put("receivedBytes", partFile.exists() ? partFile.length() : 0);
+                interrupted.put("error", e.getMessage());
+                store.upsertHistoryItem(interrupted);
+            } catch (Exception ignored) {}
             JSONObject err = new JSONObject();
             try {
                 err.put("transferId", transferId);
                 err.put("message", e.getMessage());
+                err.put("resumable", partFile.exists());
             } catch (Exception ignored) {}
             emitEvent("transfer-error", err);
             writeHttpJson(sock.getOutputStream(), 500, "{\"ok\":false}");
         }
     }
 
-    private void handleOutgoingPull(Socket sock, String transferId) throws Exception {
+    private Uri commitPartFileToDestination(File partFile, String fileName) throws IOException {
+        String mime = guessMime(fileName);
+        String treeUriStr = store.getSaveTreeUri();
+        if (treeUriStr != null && !treeUriStr.isEmpty()) {
+            try {
+                Uri treeUri = Uri.parse(treeUriStr);
+                String docId = DocumentsContract.getTreeDocumentId(treeUri);
+                Uri parentDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId);
+                Uri created = DocumentsContract.createDocument(getContentResolver(), parentDoc, mime, fileName);
+                if (created != null) {
+                    copyFileToUri(partFile, created);
+                    return created;
+                }
+            } catch (Exception ignored) {
+                // Fall back cleanly to Downloads/AlterDrop if custom folder permission was revoked
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/AlterDrop");
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+            Uri savedUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (savedUri == null) throw new IOException("Could not create MediaStore entry");
+            copyFileToUri(partFile, savedUri);
+            ContentValues doneCv = new ContentValues();
+            doneCv.put(MediaStore.Downloads.IS_PENDING, 0);
+            getContentResolver().update(savedUri, doneCv, null, null);
+            return savedUri;
+        }
+
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AlterDrop");
+        if (!dir.exists()) dir.mkdirs();
+        File target = resolveUniqueLegacyFile(dir, fileName);
+        FileInputStream in = new FileInputStream(partFile);
+        FileOutputStream out = new FileOutputStream(target);
+        try {
+            byte[] buf = new byte[CHUNK_SIZE];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.flush();
+        } finally {
+            in.close();
+            out.close();
+        }
+        return Uri.fromFile(target);
+    }
+
+    private void copyFileToUri(File src, Uri dest) throws IOException {
+        FileInputStream in = new FileInputStream(src);
+        OutputStream out = getContentResolver().openOutputStream(dest);
+        if (out == null) {
+            in.close();
+            throw new IOException("Cannot open destination URI");
+        }
+        try {
+            byte[] buf = new byte[CHUNK_SIZE];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.flush();
+        } finally {
+            in.close();
+            out.close();
+        }
+    }
+
+    private void handleOutgoingPull(Socket sock, String transferId, Map<String, String> headers, String queryStr) throws Exception {
         OutgoingEntry entry = outgoingPulls.get(transferId);
         if (entry == null) {
             writeHttpJson(sock.getOutputStream(), 404, "{\"error\":\"Missing transfer\"}");
@@ -967,20 +1198,44 @@ public class TransferService extends Service {
             return;
         }
 
+        long offset = 0;
+        String rangeHdr = headers.get("range");
+        if (rangeHdr != null && rangeHdr.startsWith("bytes=")) {
+            try {
+                String part = rangeHdr.substring(6).split("-")[0];
+                offset = Math.max(0, Long.parseLong(part));
+            } catch (Exception ignored) {}
+        } else {
+            Map<String, String> q = parseQuery(queryStr);
+            if (q.containsKey("offset")) {
+                try { offset = Math.max(0, Long.parseLong(q.get("offset"))); } catch (Exception ignored) {}
+            }
+        }
+        if (entry.meta.size > 0 && offset >= entry.meta.size) offset = 0;
+
+        if (offset > 0) {
+            skipFully(in, offset);
+        }
+
+        long remaining = entry.meta.size >= 0 ? Math.max(0, entry.meta.size - offset) : -1;
         OutputStream out = sock.getOutputStream();
         StringBuilder hdr = new StringBuilder();
-        hdr.append("HTTP/1.1 200 OK\r\n");
+        hdr.append(offset > 0 ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
         hdr.append("Content-Type: ").append(entry.meta.mime).append("\r\n");
-        if (entry.meta.size >= 0) {
-            hdr.append("Content-Length: ").append(entry.meta.size).append("\r\n");
+        hdr.append("Accept-Ranges: bytes\r\n");
+        if (remaining >= 0) {
+            hdr.append("Content-Length: ").append(remaining).append("\r\n");
+            if (offset > 0) {
+                hdr.append("Content-Range: bytes ").append(offset).append("-")
+                        .append(Math.max(offset, entry.meta.size - 1)).append("/").append(entry.meta.size).append("\r\n");
+            }
         }
         hdr.append("X-File-Name: ").append(URLEncoder.encode(entry.meta.name, "UTF-8")).append("\r\n");
         hdr.append("Connection: close\r\n\r\n");
         out.write(hdr.toString().getBytes(StandardCharsets.US_ASCII));
 
         byte[] buf = new byte[CHUNK_SIZE];
-        MessageDigest md = MessageDigest.getInstance("SHA-256");
-        long sent = 0;
+        long sent = offset;
         long startMs = System.currentTimeMillis();
         long lastEmit = 0;
         AtomicBoolean cancelFlag = activeCancels.get(transferId);
@@ -992,7 +1247,6 @@ public class TransferService extends Service {
                     throw new IOException("Cancelled");
                 }
                 out.write(buf, 0, n);
-                md.update(buf, 0, n);
                 sent += n;
 
                 long now = System.currentTimeMillis();
@@ -1003,19 +1257,11 @@ public class TransferService extends Service {
                     prog.put("transferId", transferId);
                     prog.put("receivedBytes", sent);
                     prog.put("totalBytes", entry.meta.size > 0 ? entry.meta.size : sent);
-                    prog.put("speedBps", (long) (sent / secs));
+                    prog.put("speedBps", (long) ((sent - offset) / secs));
                     emitEvent("transfer-progress", prog);
                 }
             }
             out.flush();
-            String sha = NetUtils.toHex(md.digest());
-            WebSocketConn ws = wsByPeer.get(entry.targetDeviceId);
-            if (ws != null) {
-                JSONObject donePayload = new JSONObject();
-                donePayload.put("transferId", transferId);
-                donePayload.put("sha256", sha);
-                sendWsEnvelope(ws, "transfer-complete", donePayload);
-            }
             double elapsed = Math.max(0.01, (System.currentTimeMillis() - startMs) / 1000.0);
             JSONObject doneItem = new JSONObject();
             doneItem.put("id", transferId);
@@ -1026,7 +1272,7 @@ public class TransferService extends Service {
             doneItem.put("receivedBytes", sent);
             doneItem.put("uri", entry.uri.toString());
             doneItem.put("status", "done");
-            doneItem.put("speedBps", (long) (sent / elapsed));
+            doneItem.put("speedBps", (long) ((sent - offset) / elapsed));
             doneItem.put("ts", entry.ts);
             store.upsertHistoryItem(doneItem);
             emitEvent("transfer-complete", doneItem);
@@ -1053,6 +1299,7 @@ public class TransferService extends Service {
 
             broadcastWs("text", item, targetDeviceId);
             store.upsertHistoryItem(item);
+            emitEvent("item-added", item);
             res.put("ok", true);
             res.put("item", item);
         } catch (Exception e) {
@@ -1065,29 +1312,83 @@ public class TransferService extends Service {
     }
 
     public void sendFilesAsync(final List<Uri> uris, final String targetDeviceId) {
-        transferExecutor.execute(new Runnable() {
-            @Override
-            public void run() {
-                PeerInfo peer = resolveTargetPeer(targetDeviceId);
-                if (peer == null) {
-                    JSONObject err = new JSONObject();
-                    try { err.put("message", "No computer connected on the same Wi-Fi yet"); } catch (Exception ignored) {}
-                    emitEvent("transfer-error", err);
-                    return;
+        final PeerInfo peer = resolveTargetPeer(targetDeviceId);
+        if (peer == null) {
+            JSONObject err = new JSONObject();
+            try { err.put("message", "No computer connected on the same Wi-Fi yet"); } catch (Exception ignored) {}
+            emitEvent("transfer-error", err);
+            return;
+        }
+        for (final Uri uri : uris) {
+            transferExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    sendSingleUri(uri, peer, null);
                 }
-                for (Uri uri : uris) {
-                    sendSingleUri(uri, peer);
-                }
-            }
-        });
+            });
+        }
     }
 
-    private void sendSingleUri(Uri uri, PeerInfo peer) {
-        String transferId = UUID.randomUUID().toString();
+    public JSONObject resumeTransfer(final String transferId) {
+        JSONObject res = new JSONObject();
+        try {
+            JSONArray hist = store.getHistory();
+            JSONObject found = null;
+            for (int i = 0; i < hist.length(); i++) {
+                JSONObject o = hist.optJSONObject(i);
+                if (o != null && transferId.equals(o.optString("id"))) {
+                    found = o;
+                    break;
+                }
+            }
+            if (found != null && "out".equals(found.optString("direction")) && found.has("uri")) {
+                final Uri uri = Uri.parse(found.optString("uri"));
+                final PeerInfo peer = resolveTargetPeer("");
+                if (peer == null) throw new IOException("No computer connected");
+                transferExecutor.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        sendSingleUri(uri, peer, transferId);
+                    }
+                });
+                res.put("ok", true);
+                return res;
+            }
+            res.put("ok", false);
+            res.put("error", "Ask sender to tap Resume or resend");
+        } catch (Exception e) {
+            try {
+                res.put("ok", false);
+                res.put("error", e.getMessage());
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    private void sendSingleUri(Uri uri, PeerInfo peer, String existingTransferId) {
+        String transferId = existingTransferId != null ? existingTransferId : UUID.randomUUID().toString();
         NetUtils.UriMeta meta = NetUtils.queryUriMeta(getContentResolver(), uri);
         long ts = System.currentTimeMillis();
         AtomicBoolean cancelFlag = new AtomicBoolean(false);
         activeCancels.put(transferId, cancelFlag);
+
+        long offset = 0;
+        if (existingTransferId != null && meta.size > 0) {
+            try {
+                URL stUrl = new URL("http://" + peer.ip + ":" + peer.httpPort + "/api/upload-status/" + URLEncoder.encode(transferId, "UTF-8"));
+                HttpURLConnection stConn = (HttpURLConnection) stUrl.openConnection();
+                stConn.setConnectTimeout(1500);
+                stConn.setReadTimeout(1500);
+                if (stConn.getResponseCode() == 200) {
+                    JSONObject st = new JSONObject(readStreamString(stConn.getInputStream()));
+                    long rec = st.optLong("receivedBytes", 0);
+                    if (st.optBoolean("exists") && rec > 0 && rec < meta.size) {
+                        offset = rec;
+                    }
+                }
+                stConn.disconnect();
+            } catch (Exception ignored) {}
+        }
 
         JSONObject item = new JSONObject();
         try {
@@ -1096,22 +1397,25 @@ public class TransferService extends Service {
             item.put("direction", "out");
             item.put("name", meta.name);
             item.put("size", Math.max(0, meta.size));
-            item.put("receivedBytes", 0);
+            item.put("receivedBytes", offset);
             item.put("uri", uri.toString());
             item.put("status", "transferring");
             item.put("ts", ts);
         } catch (Exception ignored) {}
         emitEvent("transfer-start", item);
 
-        // Try direct POST upload first if size is known; if PC firewall blocks inbound, fall back immediately to pull-offer!
         boolean directWorked = false;
         if (meta.size >= 0) {
             try {
-                directWorked = tryDirectUpload(uri, meta, transferId, peer, item, cancelFlag);
+                directWorked = tryDirectUpload(uri, meta, transferId, peer, item, cancelFlag, offset);
             } catch (Exception e) {
                 if (cancelFlag.get()) {
+                    try {
+                        item.put("status", "interrupted");
+                        store.upsertHistoryItem(item);
+                    } catch (Exception ignored) {}
                     JSONObject err = new JSONObject();
-                    try { err.put("transferId", transferId); err.put("message", "Cancelled"); } catch (Exception ignored) {}
+                    try { err.put("transferId", transferId); err.put("message", "Paused / Cancelled"); } catch (Exception ignored) {}
                     emitEvent("transfer-error", err);
                     activeCancels.remove(transferId);
                     return;
@@ -1123,6 +1427,10 @@ public class TransferService extends Service {
             WebSocketConn ws = wsByPeer.get(peer.deviceId);
             if (ws == null || !ws.isOpen()) {
                 activeCancels.remove(transferId);
+                try {
+                    item.put("status", "interrupted");
+                    store.upsertHistoryItem(item);
+                } catch (Exception ignored) {}
                 JSONObject err = new JSONObject();
                 try { err.put("transferId", transferId); err.put("message", "Lost connection to PC"); } catch (Exception ignored) {}
                 emitEvent("transfer-error", err);
@@ -1146,28 +1454,31 @@ public class TransferService extends Service {
     }
 
     private boolean tryDirectUpload(Uri uri, NetUtils.UriMeta meta, String transferId, PeerInfo peer,
-                                    JSONObject startItem, AtomicBoolean cancelFlag) throws Exception {
+                                    JSONObject startItem, AtomicBoolean cancelFlag, long offset) throws Exception {
+        long remaining = Math.max(0, meta.size - offset);
         URL url = new URL("http://" + peer.ip + ":" + peer.httpPort + "/api/upload");
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setConnectTimeout(750);
-        conn.setReadTimeout(15000);
+        conn.setReadTimeout(20000);
         conn.setDoOutput(true);
         conn.setRequestMethod("POST");
-        conn.setFixedLengthStreamingMode(meta.size);
+        conn.setFixedLengthStreamingMode(remaining);
         conn.setRequestProperty("Content-Type", "application/octet-stream");
         conn.setRequestProperty("X-File-Name", URLEncoder.encode(meta.name, "UTF-8"));
         conn.setRequestProperty("X-File-Size", String.valueOf(meta.size));
         conn.setRequestProperty("X-Transfer-Id", transferId);
+        conn.setRequestProperty("X-Offset", String.valueOf(offset));
         conn.setRequestProperty("X-Sender-Id", store.getDeviceId());
         conn.setRequestProperty("X-Sender-Name", URLEncoder.encode(store.getDeviceName(), "UTF-8"));
 
         conn.connect();
         InputStream in = getContentResolver().openInputStream(uri);
         if (in == null) throw new IOException("Cannot read file");
-        OutputStream out = conn.getOutputStream();
+        if (offset > 0) skipFully(in, offset);
 
+        OutputStream out = conn.getOutputStream();
         byte[] buf = new byte[CHUNK_SIZE];
-        long sent = 0;
+        long sentDelta = 0;
         long startMs = System.currentTimeMillis();
         long lastEmit = 0;
 
@@ -1179,16 +1490,17 @@ public class TransferService extends Service {
                     throw new IOException("Cancelled");
                 }
                 out.write(buf, 0, n);
-                sent += n;
+                sentDelta += n;
+                long totalSent = offset + sentDelta;
                 long now = System.currentTimeMillis();
                 if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
                     lastEmit = now;
                     double secs = Math.max(0.05, (now - startMs) / 1000.0);
                     JSONObject prog = new JSONObject();
                     prog.put("transferId", transferId);
-                    prog.put("receivedBytes", sent);
+                    prog.put("receivedBytes", totalSent);
                     prog.put("totalBytes", meta.size);
-                    prog.put("speedBps", (long) (sent / secs));
+                    prog.put("speedBps", (long) (sentDelta / secs));
                     emitEvent("transfer-progress", prog);
                 }
             }
@@ -1200,8 +1512,8 @@ public class TransferService extends Service {
                 double elapsed = Math.max(0.01, (System.currentTimeMillis() - startMs) / 1000.0);
                 JSONObject done = new JSONObject(startItem.toString());
                 done.put("status", "done");
-                done.put("receivedBytes", sent);
-                done.put("speedBps", (long) (sent / elapsed));
+                done.put("receivedBytes", meta.size);
+                done.put("speedBps", (long) (sentDelta / elapsed));
                 store.upsertHistoryItem(done);
                 emitEvent("transfer-complete", done);
                 return true;
@@ -1265,6 +1577,41 @@ public class TransferService extends Service {
         if (eventListener != null) {
             eventListener.onPeersChanged(getPeersJson());
         }
+    }
+
+    private static void skipFully(InputStream in, long bytes) throws IOException {
+        long left = bytes;
+        byte[] skipBuf = new byte[65536];
+        while (left > 0) {
+            long skipped = in.skip(left);
+            if (skipped > 0) {
+                left -= skipped;
+            } else {
+                int r = in.read(skipBuf, 0, (int) Math.min(skipBuf.length, left));
+                if (r < 0) break;
+                left -= r;
+            }
+        }
+    }
+
+    private static String sanitizeTransferId(String tid) {
+        return String.valueOf(tid).replaceAll("[^a-zA-Z0-9_-]", "_");
+    }
+
+    private static String guessMime(String name) {
+        String lower = name.toLowerCase(Locale.US);
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".mkv")) return "video/x-matroska";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".zip")) return "application/zip";
+        if (lower.endsWith(".apk")) return "application/vnd.android.package-archive";
+        if (lower.endsWith(".txt")) return "text/plain";
+        return "application/octet-stream";
     }
 
     private static File resolveUniqueLegacyFile(File dir, String rawName) {

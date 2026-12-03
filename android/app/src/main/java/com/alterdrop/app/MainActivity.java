@@ -10,12 +10,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.DocumentsContract;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -25,12 +29,15 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends Activity implements TransferService.ServiceEventListener {
     private static final int REQ_PICK_FILES = 1001;
     private static final int REQ_NOTIF_PERM = 1002;
+    private static final int REQ_PICK_TREE = 1003;
 
     private WebView webView;
     private TransferService service;
@@ -39,6 +46,9 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
     private volatile boolean uiReadyFlag = false;
     private boolean serviceBound = false;
     private String pendingFileTargetId = "";
+
+    private String lastSyncedClip = "";
+    private String ignoreIncomingClip = null;
 
     private final List<Uri> pendingShareUris = new ArrayList<>();
     private final List<String> pendingShareTexts = new ArrayList<>();
@@ -130,6 +140,14 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            maybeAutoSyncClipboard();
+        }
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         if (service != null) {
@@ -145,6 +163,37 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
             serviceBound = false;
         }
         super.onDestroy();
+    }
+
+    private void maybeAutoSyncClipboard() {
+        if (service == null || !service.getStore().isAutoSyncClipboard()) return;
+        if (service.resolveTargetPeer("") == null) return;
+        String current = readClipboardText();
+        if (current.trim().isEmpty() || current.length() > 100000) return;
+        if (current.equals(lastSyncedClip)) return;
+        lastSyncedClip = current;
+        if (ignoreIncomingClip != null && current.equals(ignoreIncomingClip)) {
+            ignoreIncomingClip = null;
+            return;
+        }
+        final String toSend = current;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                service.sendText(toSend, "");
+            }
+        }).start();
+    }
+
+    private String readClipboardText() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                if (cs != null) return cs.toString();
+            }
+        } catch (Exception ignored) {}
+        return "";
     }
 
     private void requestNotifPermIfNeeded() {
@@ -250,6 +299,22 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
             if (!uris.isEmpty() && service != null) {
                 service.sendFilesAsync(uris, pendingFileTargetId);
             }
+        } else if (requestCode == REQ_PICK_TREE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri treeUri = data.getData();
+            try {
+                final int takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
+            } catch (Exception ignored) {}
+            String docId = DocumentsContract.getTreeDocumentId(treeUri);
+            String label = docId != null ? docId.replace("primary:", "Internal/") : "Custom Folder";
+            AppStore st = service != null ? service.getStore() : new AppStore(this);
+            try {
+                JSONObject patch = new JSONObject();
+                patch.put("saveTreeUri", treeUri.toString());
+                patch.put("saveDir", label);
+                st.updateConfig(patch);
+                emitToJs("config-updated", st.getConfigJson());
+            } catch (Exception ignored) {}
         }
     }
 
@@ -274,6 +339,8 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                ignoreIncomingClip = text;
+                lastSyncedClip = text;
                 copyToClipboard(text);
             }
         });
@@ -376,8 +443,45 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
         }
 
         @JavascriptInterface
+        public String pickSaveDir() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        startActivityForResult(i, REQ_PICK_TREE);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "Folder picker unavailable", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+            return "{\"ok\":true,\"async\":true}";
+        }
+
+        @JavascriptInterface
+        public String resetSaveDir() {
+            AppStore st = service != null ? service.getStore() : new AppStore(MainActivity.this);
+            try {
+                JSONObject patch = new JSONObject();
+                patch.put("saveTreeUri", "");
+                patch.put("saveDir", "Downloads/AlterDrop");
+                st.updateConfig(patch);
+            } catch (Exception ignored) {}
+            JSONObject res = new JSONObject();
+            try {
+                res.put("ok", true);
+                res.put("saveDir", "Downloads/AlterDrop");
+            } catch (Exception ignored) {}
+            return res.toString();
+        }
+
+        @JavascriptInterface
         public String sendText(String text, String targetId) {
             if (service == null) return "{\"ok\":false,\"error\":\"Service starting...\"}";
+            lastSyncedClip = text;
             return service.sendText(text, targetId).toString();
         }
 
@@ -392,13 +496,7 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
                 public void run() {
                     synchronized (lock) {
                         try {
-                            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                            String clipText = "";
-                            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
-                                CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
-                                if (cs != null) clipText = cs.toString();
-                            }
-                            clipHolder[0] = clipText;
+                            clipHolder[0] = readClipboardText();
                         } catch (Exception e) {
                             errHolder[0] = e.getMessage();
                         }
@@ -417,6 +515,7 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
             if (clipHolder[0] == null || clipHolder[0].trim().isEmpty()) {
                 return "{\"ok\":false,\"error\":\"Clipboard is empty\"}";
             }
+            lastSyncedClip = clipHolder[0];
             return service.sendText(clipHolder[0], targetId).toString();
         }
 
@@ -437,10 +536,49 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
         }
 
         @JavascriptInterface
+        public String getPreview(String uriStr) {
+            JSONObject res = new JSONObject();
+            try {
+                if (uriStr == null || uriStr.isEmpty()) return "{\"ok\":false}";
+                Uri uri = Uri.parse(uriStr);
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inJustDecodeBounds = true;
+                InputStream in1 = getContentResolver().openInputStream(uri);
+                if (in1 == null) return "{\"ok\":false}";
+                BitmapFactory.decodeStream(in1, null, opts);
+                in1.close();
+
+                int maxDim = Math.max(opts.outWidth, opts.outHeight);
+                int sample = 1;
+                while (maxDim / sample > 480) sample *= 2;
+
+                BitmapFactory.Options opts2 = new BitmapFactory.Options();
+                opts2.inSampleSize = sample;
+                InputStream in2 = getContentResolver().openInputStream(uri);
+                if (in2 == null) return "{\"ok\":false}";
+                Bitmap bmp = BitmapFactory.decodeStream(in2, null, opts2);
+                in2.close();
+                if (bmp == null) return "{\"ok\":false}";
+
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.JPEG, 76, baos);
+                bmp.recycle();
+                String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                res.put("ok", true);
+                res.put("dataUrl", "data:image/jpeg;base64," + b64);
+            } catch (Exception e) {
+                try { res.put("ok", false); } catch (Exception ignored) {}
+            }
+            return res.toString();
+        }
+
+        @JavascriptInterface
         public String copyText(final String text) {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    ignoreIncomingClip = text;
+                    lastSyncedClip = text;
                     copyToClipboard(text);
                     Toast.makeText(MainActivity.this, "Copied", Toast.LENGTH_SHORT).show();
                 }
@@ -510,10 +648,46 @@ public class MainActivity extends Activity implements TransferService.ServiceEve
         }
 
         @JavascriptInterface
-        public String clearHistory() {
-            if (service != null) service.getStore().clearHistory();
-            else new AppStore(MainActivity.this).clearHistory();
-            return "{\"ok\":true}";
+        public String resumeTransfer(String transferId) {
+            if (service == null) return "{\"ok\":false,\"error\":\"Service not ready\"}";
+            return service.resumeTransfer(transferId).toString();
+        }
+
+        @JavascriptInterface
+        public String togglePin(String id) {
+            AppStore st = service != null ? service.getStore() : new AppStore(MainActivity.this);
+            JSONObject item = st.togglePin(id);
+            JSONObject res = new JSONObject();
+            try {
+                res.put("ok", item != null);
+                if (item != null) res.put("item", item);
+            } catch (Exception ignored) {}
+            return res.toString();
+        }
+
+        @JavascriptInterface
+        public String runSpeedTest(final String targetId) {
+            if (service == null) return "{\"ok\":false,\"error\":\"Service not ready\"}";
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    JSONObject res = service.runSpeedTest(targetId);
+                    emitToJs("speedtest-result", res);
+                }
+            }).start();
+            return "{\"ok\":true,\"async\":true}";
+        }
+
+        @JavascriptInterface
+        public String clearHistory(boolean includePinned) {
+            AppStore st = service != null ? service.getStore() : new AppStore(MainActivity.this);
+            JSONArray rem = st.clearHistory(!includePinned);
+            JSONObject res = new JSONObject();
+            try {
+                res.put("ok", true);
+                res.put("remaining", rem);
+            } catch (Exception ignored) {}
+            return res.toString();
         }
 
         @JavascriptInterface

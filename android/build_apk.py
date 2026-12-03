@@ -31,6 +31,7 @@ ZIPALIGN = os.path.join(BUILD_TOOLS, "zipalign.exe")
 APKSIGNER = os.path.join(BUILD_TOOLS, "apksigner.bat")
 ANDROID_JAR = os.path.join(SDK_DIR, "platforms", "android-34", "android.jar")
 JAVAC = os.path.join(JAVA_HOME, "bin", "javac.exe")
+JAR = os.path.join(JAVA_HOME, "bin", "jar.exe")
 JARSIGNER = os.path.join(JAVA_HOME, "bin", "jarsigner.exe")
 KEYTOOL = os.path.join(JAVA_HOME, "bin", "keytool.exe")
 
@@ -112,18 +113,18 @@ DEX_DIR = os.path.join(BUILD_DIR, "dex")
 shutil.rmtree(DEX_DIR, ignore_errors=True)
 os.makedirs(DEX_DIR, exist_ok=True)
 
-class_files = []
-for root, _, files in os.walk(CLASSES_DIR):
-    for f in files:
-        if f.endswith(".class"):
-            class_files.append(os.path.join(root, f))
+CLASSES_JAR = os.path.join(BUILD_DIR, "classes.jar")
+if os.path.exists(CLASSES_JAR):
+    os.remove(CLASSES_JAR)
+subprocess.run([JAR, "cf", CLASSES_JAR, "-C", CLASSES_DIR, "."], check=True, env=ENV)
 
 subprocess.run([
     D8,
     "--min-api", "24",
     "--lib", ANDROID_JAR,
-    "--output", DEX_DIR
-] + class_files, check=True, env=ENV, shell=True)
+    "--output", DEX_DIR,
+    CLASSES_JAR
+], check=True, env=ENV, shell=True)
 
 with zipfile.ZipFile(UNALIGNED_APK, "a") as apk_zip:
     apk_zip.write(os.path.join(DEX_DIR, "classes.dex"), "classes.dex", compress_type=zipfile.ZIP_STORED)

@@ -14,6 +14,7 @@ const MULTICAST_ADDR = '239.255.45.45';
 const PROTOCOL_MAGIC = 'ALTERDROP_V1';
 const CHUNK_SIZE = 256 * 1024;
 const PROGRESS_INTERVAL_MS = 150;
+const PARALLEL_TRANSFERS = 4;
 
 function ipToInt(ip) {
   return ip.split('.').reduce((acc, oct) => ((acc << 8) + parseInt(oct, 10)) >>> 0, 0);
@@ -96,6 +97,20 @@ function getMimeType(filePath) {
   return map[ext] || 'application/octet-stream';
 }
 
+function hashFilePrefix(filePath, limitBytes) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    if (!limitBytes || limitBytes <= 0) {
+      resolve(hash);
+      return;
+    }
+    const rs = fs.createReadStream(filePath, { start: 0, end: limitBytes - 1, highWaterMark: CHUNK_SIZE });
+    rs.on('data', (c) => hash.update(c));
+    rs.on('end', () => resolve(hash));
+    rs.on('error', reject);
+  });
+}
+
 class LanEngine extends EventEmitter {
   constructor(configStore, options = {}) {
     super();
@@ -112,12 +127,13 @@ class LanEngine extends EventEmitter {
     this.probeTimer = null;
     this.heartbeatTimer = null;
 
-    this.peers = new Map(); // deviceId -> peerInfo
-    this.wsByPeer = new Map(); // deviceId -> WebSocket
+    this.peers = new Map();
+    this.wsByPeer = new Map();
     this.connectingPeers = new Set();
-    this.outgoingTransfers = new Map(); // transferId -> { filePath, name, size, mime }
-    this.pendingVerifications = new Map(); // transferId -> sha256
-    this.activeUploads = new Map(); // transferId -> { abort: fn }
+    this.outgoingTransfers = new Map();
+    this.pendingVerifications = new Map();
+    this.activeUploads = new Map();
+    this.resumableIncoming = new Map(); // transferId -> { partPath, finalPath, size, offer, peerId }
     this.started = false;
   }
 
@@ -224,12 +240,10 @@ class LanEngine extends EventEmitter {
       this.listenSock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       this.probeSock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
 
-      const onMsg = (buf, rinfo, viaSock) => {
-        this._handleUdpPacket(buf, rinfo, viaSock);
-      };
+      const onMsg = (buf, rinfo) => this._handleUdpPacket(buf, rinfo);
 
-      this.listenSock.on('message', (buf, rinfo) => onMsg(buf, rinfo, 'listen'));
-      this.probeSock.on('message', (buf, rinfo) => onMsg(buf, rinfo, 'probe'));
+      this.listenSock.on('message', onMsg);
+      this.probeSock.on('message', onMsg);
       this.listenSock.on('error', (err) => this.emit('warn', `UDP listen: ${err.message}`));
       this.probeSock.on('error', (err) => this.emit('warn', `UDP probe: ${err.message}`));
 
@@ -300,7 +314,6 @@ class LanEngine extends EventEmitter {
     });
     const buf = Buffer.from(payload, 'utf8');
 
-    // Send via probeSock so unicast ACK replies bypass Windows Public Firewall stateful rules
     if (this.probeSock) {
       for (const target of targets) {
         try {
@@ -308,7 +321,7 @@ class LanEngine extends EventEmitter {
         } catch (_) {}
       }
       for (const peer of this.peers.values()) {
-        if (peer.ip) {
+        if (peer.ip && peer.platform !== 'web') {
           try {
             this.probeSock.send(buf, 0, buf.length, this.discoveryPort, peer.ip);
           } catch (_) {}
@@ -376,7 +389,7 @@ class LanEngine extends EventEmitter {
     this.peers.set(info.deviceId, peer);
     this._emitPeers();
 
-    if (!connected && !this.connectingPeers.has(info.deviceId)) {
+    if (!connected && peer.platform !== 'web' && !this.connectingPeers.has(info.deviceId)) {
       this._connectOutboundWs(peer);
     }
   }
@@ -464,7 +477,6 @@ class LanEngine extends EventEmitter {
       this._attachPeerSocket(peerId, ws, peerInfo);
       this._sendWs(ws, 'hello', this.identity);
     } else {
-      // Wait for hello frame
       ws._unidentified = true;
       ws._remoteIp = remoteIp;
       ws.on('message', (raw) => {
@@ -538,6 +550,9 @@ class LanEngine extends EventEmitter {
       const peer = this.peers.get(deviceId);
       if (peer) {
         peer.connected = false;
+        if (peer.platform === 'web') {
+          this.peers.delete(deviceId);
+        }
         this._emitPeers();
       }
     }
@@ -647,9 +662,62 @@ class LanEngine extends EventEmitter {
   _handleHttpRequest(req, res) {
     const parsed = new URL(req.url, 'http://localhost');
 
+    if (req.method === 'GET' && parsed.pathname === '/') {
+      const webHtmlPath = path.join(__dirname, 'web-client.html');
+      if (fs.existsSync(webHtmlPath)) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        fs.createReadStream(webHtmlPath).pipe(res);
+      } else {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('AlterDrop running');
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && parsed.pathname === '/api/web-history') {
+      const items = (this.configStore.get().history || []).slice(-20).map((it) => {
+        if (it.kind === 'text') return { ...it, direction: it.direction === 'out' ? 'in' : 'out' };
+        if (it.kind === 'file' && it.filePath && fs.existsSync(it.filePath)) {
+          this.outgoingTransfers.set(it.id, {
+            filePath: it.filePath,
+            name: it.name,
+            size: it.size,
+            mime: getMimeType(it.filePath),
+            ts: it.ts
+          });
+          return {
+            id: it.id,
+            kind: 'file',
+            name: it.name,
+            size: it.size,
+            status: 'Ready',
+            downloadUrl: `/api/pull/${encodeURIComponent(it.id)}`
+          };
+        }
+        return null;
+      }).filter(Boolean);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(items));
+      return;
+    }
+
     if (req.method === 'GET' && parsed.pathname === '/api/ping') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, protocolVersion: 1, ...this.identity }));
+      res.end(JSON.stringify({ ok: true, protocolVersion: 2, ...this.identity }));
+      return;
+    }
+
+    if (req.method === 'GET' && parsed.pathname.startsWith('/api/upload-status/')) {
+      const tid = decodeURIComponent(parsed.pathname.slice('/api/upload-status/'.length));
+      const rec = this.resumableIncoming.get(tid);
+      if (rec && fs.existsSync(rec.partPath)) {
+        const size = fs.statSync(rec.partPath).size;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ exists: true, receivedBytes: size }));
+      } else {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ exists: false, receivedBytes: 0 }));
+      }
       return;
     }
 
@@ -660,7 +728,43 @@ class LanEngine extends EventEmitter {
 
     if (req.method === 'GET' && parsed.pathname.startsWith('/api/pull/')) {
       const transferId = decodeURIComponent(parsed.pathname.slice('/api/pull/'.length));
-      this._handlePullRequest(transferId, req, res);
+      this._handlePullRequest(transferId, parsed, req, res);
+      return;
+    }
+
+    if (req.method === 'GET' && parsed.pathname === '/api/speedtest') {
+      const totalBytes = Math.min(64 * 1024 * 1024, Math.max(1024 * 1024, Number(parsed.searchParams.get('bytes')) || 16 * 1024 * 1024));
+      res.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': totalBytes,
+        'Cache-Control': 'no-store'
+      });
+      const chunk = Buffer.alloc(65536, 0x61);
+      let sent = 0;
+      const pump = () => {
+        while (sent < totalBytes) {
+          const left = totalBytes - sent;
+          const slice = left >= chunk.length ? chunk : chunk.subarray(0, left);
+          sent += slice.length;
+          if (!res.write(slice)) {
+            res.once('drain', pump);
+            return;
+          }
+        }
+        res.end();
+      };
+      req.on('close', () => { sent = totalBytes; });
+      pump();
+      return;
+    }
+
+    if (req.method === 'POST' && parsed.pathname === '/api/speedtest') {
+      let received = 0;
+      req.on('data', (c) => { received += c.length; });
+      req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, receivedBytes: received }));
+      });
       return;
     }
 
@@ -668,7 +772,7 @@ class LanEngine extends EventEmitter {
     res.end(JSON.stringify({ error: 'Not found' }));
   }
 
-  _handleIncomingUpload(req, res) {
+  async _handleIncomingUpload(req, res) {
     const saveDir = this.configStore.get().saveDir;
     const rawName = req.headers['x-file-name'] || `file_${Date.now()}`;
     const totalBytes = Number(req.headers['x-file-size']) || 0;
@@ -676,11 +780,32 @@ class LanEngine extends EventEmitter {
     const senderId = String(req.headers['x-sender-id'] || '');
     const senderName = decodeURIComponent(String(req.headers['x-sender-name'] || 'Mobile'));
     const expectedSha = req.headers['x-sha256'] ? String(req.headers['x-sha256']) : null;
+    const reqOffset = Math.max(0, Number(req.headers['x-offset']) || 0);
 
-    const finalPath = resolveUniqueFilePath(saveDir, rawName);
-    const partPath = `${finalPath}.part`;
+    let finalPath;
+    let partPath;
+    let resumeOffset = 0;
+    const prevRec = this.resumableIncoming.get(transferId);
+
+    if (reqOffset > 0 && prevRec && fs.existsSync(prevRec.partPath)) {
+      const existingSize = fs.statSync(prevRec.partPath).size;
+      if (existingSize >= reqOffset) {
+        finalPath = prevRec.finalPath;
+        partPath = prevRec.partPath;
+        resumeOffset = reqOffset;
+        if (existingSize > reqOffset) {
+          fs.truncateSync(partPath, reqOffset);
+        }
+      }
+    }
+
+    if (!finalPath) {
+      finalPath = resolveUniqueFilePath(saveDir, rawName);
+      partPath = `${finalPath}.part`;
+      this.resumableIncoming.set(transferId, { partPath, finalPath, totalBytes, senderId, senderName });
+    }
+
     const fileName = path.basename(finalPath);
-
     const item = {
       id: transferId,
       kind: 'file',
@@ -689,7 +814,7 @@ class LanEngine extends EventEmitter {
       size: totalBytes,
       filePath: finalPath,
       status: 'transferring',
-      receivedBytes: 0,
+      receivedBytes: resumeOffset,
       speedBps: 0,
       senderId,
       senderName,
@@ -697,23 +822,42 @@ class LanEngine extends EventEmitter {
     };
     this.emit('transfer-start', item);
 
-    const writeStream = fs.createWriteStream(partPath, { highWaterMark: CHUNK_SIZE });
-    const hash = crypto.createHash('sha256');
-    let receivedBytes = 0;
+    let hash;
+    try {
+      hash = resumeOffset > 0 ? await hashFilePrefix(partPath, resumeOffset) : crypto.createHash('sha256');
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+      return;
+    }
+
+    const writeStream = fs.createWriteStream(partPath, {
+      flags: resumeOffset > 0 ? 'a' : 'w',
+      highWaterMark: CHUNK_SIZE
+    });
+    let receivedBytes = resumeOffset;
     const startTime = Date.now();
     let lastEmit = 0;
     let finished = false;
 
-    const cleanupFailure = (errMsg) => {
+    const cleanupInterrupted = (errMsg, keepPart = true) => {
       if (finished) return;
       finished = true;
-      try {
-        writeStream.destroy();
-      } catch (_) {}
-      try {
-        if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
-      } catch (_) {}
-      this.emit('transfer-error', { transferId, message: errMsg });
+      try { writeStream.destroy(); } catch (_) {}
+      if (!keepPart) {
+        this.resumableIncoming.delete(transferId);
+        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
+      } else {
+        const interrupted = {
+          ...item,
+          status: 'interrupted',
+          receivedBytes,
+          partPath,
+          error: errMsg
+        };
+        this.configStore.addHistoryItem(interrupted);
+      }
+      this.emit('transfer-error', { transferId, message: errMsg, resumable: keepPart, receivedBytes });
       if (!res.headersSent) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: false, error: errMsg }));
@@ -732,18 +876,19 @@ class LanEngine extends EventEmitter {
       if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
         lastEmit = now;
         const elapsed = Math.max(0.05, (now - startTime) / 1000);
+        const speed = Math.round((receivedBytes - resumeOffset) / elapsed);
         this.emit('transfer-progress', {
           transferId,
           receivedBytes,
           totalBytes: totalBytes || receivedBytes,
-          speedBps: Math.round(receivedBytes / elapsed)
+          speedBps: speed
         });
       }
     });
 
-    req.on('aborted', () => cleanupFailure('Transfer aborted by sender'));
-    req.on('error', (err) => cleanupFailure(err.message));
-    writeStream.on('error', (err) => cleanupFailure(err.message));
+    req.on('aborted', () => cleanupInterrupted('Transfer interrupted — ready to resume', true));
+    req.on('error', (err) => cleanupInterrupted(err.message, true));
+    writeStream.on('error', (err) => cleanupInterrupted(err.message, false));
 
     req.on('end', () => {
       writeStream.end(() => {
@@ -752,15 +897,15 @@ class LanEngine extends EventEmitter {
         const actualSha = hash.digest('hex');
         const expected = expectedSha || this.pendingVerifications.get(transferId);
         if (expected && expected !== actualSha) {
-          try {
-            fs.unlinkSync(partPath);
-          } catch (_) {}
+          this.resumableIncoming.delete(transferId);
+          try { fs.unlinkSync(partPath); } catch (_) {}
           const msg = 'Checksum verification failed';
           this.emit('transfer-error', { transferId, message: msg });
           res.writeHead(422, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ ok: false, error: msg }));
           return;
         }
+        this.resumableIncoming.delete(transferId);
         fs.renameSync(partPath, finalPath);
         const elapsed = Math.max(0.01, (Date.now() - startTime) / 1000);
         const completed = {
@@ -769,7 +914,7 @@ class LanEngine extends EventEmitter {
           receivedBytes,
           status: 'done',
           sha256: actualSha,
-          speedBps: Math.round(receivedBytes / elapsed)
+          speedBps: Math.round((receivedBytes - resumeOffset) / elapsed)
         };
         this.configStore.addHistoryItem(completed);
         this.emit('transfer-complete', completed);
@@ -779,7 +924,7 @@ class LanEngine extends EventEmitter {
     });
   }
 
-  _handlePullRequest(transferId, req, res) {
+  _handlePullRequest(transferId, parsedUrl, req, res) {
     const entry = this.outgoingTransfers.get(transferId);
     if (!entry || !fs.existsSync(entry.filePath)) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -788,22 +933,37 @@ class LanEngine extends EventEmitter {
     }
 
     const stat = fs.statSync(entry.filePath);
-    res.writeHead(200, {
+    let offset = Math.max(0, Number(parsedUrl.searchParams.get('offset')) || 0);
+    const rangeHdr = req.headers['range'];
+    if (rangeHdr) {
+      const m = /^bytes=(\d+)-/.exec(String(rangeHdr));
+      if (m) offset = Math.max(0, parseInt(m[1], 10));
+    }
+    if (offset >= stat.size && stat.size > 0) offset = 0;
+
+    const remaining = Math.max(0, stat.size - offset);
+    const headers = {
       'Content-Type': entry.mime || 'application/octet-stream',
-      'Content-Length': stat.size,
+      'Content-Length': remaining,
+      'Accept-Ranges': 'bytes',
+      'Content-Disposition': `attachment; filename="${sanitizeFilename(entry.name)}"`,
       'X-File-Name': encodeURIComponent(entry.name),
       'X-File-Size': String(stat.size)
-    });
+    };
+    if (offset > 0) {
+      headers['Content-Range'] = `bytes ${offset}-${Math.max(offset, stat.size - 1)}/${stat.size}`;
+      res.writeHead(206, headers);
+    } else {
+      res.writeHead(200, headers);
+    }
 
-    const stream = fs.createReadStream(entry.filePath, { highWaterMark: CHUNK_SIZE });
-    const hash = crypto.createHash('sha256');
-    let sentBytes = 0;
+    const stream = fs.createReadStream(entry.filePath, { start: offset, highWaterMark: CHUNK_SIZE });
+    let sentBytes = offset;
     const startTime = Date.now();
     let lastEmit = 0;
 
     stream.on('data', (chunk) => {
       sentBytes += chunk.length;
-      hash.update(chunk);
       const now = Date.now();
       if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
         lastEmit = now;
@@ -812,17 +972,12 @@ class LanEngine extends EventEmitter {
           transferId,
           receivedBytes: sentBytes,
           totalBytes: stat.size,
-          speedBps: Math.round(sentBytes / elapsed)
+          speedBps: Math.round((sentBytes - offset) / elapsed)
         });
       }
     });
 
     stream.on('end', () => {
-      const sha256 = hash.digest('hex');
-      const ws = this.wsByPeer.get(entry.targetDeviceId);
-      if (ws) {
-        this._sendWs(ws, 'transfer-complete', { transferId, sha256 });
-      }
       const completed = {
         id: transferId,
         kind: 'file',
@@ -832,7 +987,6 @@ class LanEngine extends EventEmitter {
         filePath: entry.filePath,
         status: 'done',
         receivedBytes: stat.size,
-        sha256,
         ts: entry.ts
       };
       this.configStore.addHistoryItem(completed);
@@ -846,14 +1000,27 @@ class LanEngine extends EventEmitter {
     stream.pipe(res);
   }
 
-  _pullFileFromPeer(deviceId, offer) {
+  async _pullFileFromPeer(deviceId, offer, isResume = false) {
     const peer = this.peers.get(deviceId);
     if (!peer) return;
 
     const saveDir = this.configStore.get().saveDir;
     const transferId = offer.transferId || crypto.randomUUID();
-    const finalPath = resolveUniqueFilePath(saveDir, offer.name || `file_${Date.now()}`);
-    const partPath = `${finalPath}.part`;
+    let finalPath;
+    let partPath;
+    let resumeOffset = 0;
+
+    const prevRec = this.resumableIncoming.get(transferId);
+    if (isResume && prevRec && fs.existsSync(prevRec.partPath)) {
+      finalPath = prevRec.finalPath;
+      partPath = prevRec.partPath;
+      resumeOffset = fs.statSync(partPath).size;
+    } else {
+      finalPath = resolveUniqueFilePath(saveDir, offer.name || `file_${Date.now()}`);
+      partPath = `${finalPath}.part`;
+      this.resumableIncoming.set(transferId, { partPath, finalPath, offer, peerId: deviceId });
+    }
+
     const fileName = path.basename(finalPath);
     const totalBytes = Number(offer.size) || 0;
 
@@ -864,8 +1031,9 @@ class LanEngine extends EventEmitter {
       name: fileName,
       size: totalBytes,
       filePath: finalPath,
+      partPath,
       status: 'transferring',
-      receivedBytes: 0,
+      receivedBytes: resumeOffset,
       speedBps: 0,
       senderId: deviceId,
       senderName: offer.senderName || peer.deviceName,
@@ -873,29 +1041,54 @@ class LanEngine extends EventEmitter {
     };
     this.emit('transfer-start', item);
 
+    let hash;
+    try {
+      hash = resumeOffset > 0 ? await hashFilePrefix(partPath, resumeOffset) : crypto.createHash('sha256');
+    } catch (err) {
+      this.emit('transfer-error', { transferId, message: err.message });
+      return;
+    }
+
     const url = `http://${peer.ip}:${peer.httpPort}/api/pull/${encodeURIComponent(transferId)}`;
-    const req = http.get(url, (res) => {
-      if (res.statusCode !== 200) {
+    const reqHeaders = resumeOffset > 0 ? { Range: `bytes=${resumeOffset}-` } : {};
+    const req = http.get(url, { headers: reqHeaders }, (res) => {
+      if (res.statusCode !== 200 && res.statusCode !== 206) {
         this.emit('transfer-error', { transferId, message: `Peer returned HTTP ${res.statusCode}` });
         res.resume();
         return;
       }
 
-      const contentLen = Number(res.headers['content-length']) || totalBytes;
-      const writeStream = fs.createWriteStream(partPath, { highWaterMark: CHUNK_SIZE });
-      const hash = crypto.createHash('sha256');
-      let receivedBytes = 0;
+      // If peer ignored Range and returned 200, restart from 0 cleanly
+      const appendMode = res.statusCode === 206 && resumeOffset > 0;
+      const effectiveOffset = appendMode ? resumeOffset : 0;
+      if (!appendMode && resumeOffset > 0) {
+        hash = crypto.createHash('sha256');
+      }
+
+      const contentLen = Number(res.headers['content-length']) || 0;
+      const totalExpected = totalBytes || (effectiveOffset + contentLen);
+      const writeStream = fs.createWriteStream(partPath, {
+        flags: appendMode ? 'a' : 'w',
+        highWaterMark: CHUNK_SIZE
+      });
+      let receivedBytes = effectiveOffset;
       const startTime = Date.now();
       let lastEmit = 0;
+      let aborted = false;
 
-      const fail = (errMsg) => {
-        try {
-          writeStream.destroy();
-        } catch (_) {}
-        try {
-          if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
-        } catch (_) {}
-        this.emit('transfer-error', { transferId, message: errMsg });
+      const interrupt = (errMsg) => {
+        if (aborted) return;
+        aborted = true;
+        try { writeStream.destroy(); } catch (_) {}
+        const interrupted = {
+          ...item,
+          status: 'interrupted',
+          receivedBytes,
+          partPath,
+          error: errMsg
+        };
+        this.configStore.addHistoryItem(interrupted);
+        this.emit('transfer-error', { transferId, message: errMsg, resumable: true, receivedBytes });
       };
 
       res.on('data', (chunk) => {
@@ -910,11 +1103,11 @@ class LanEngine extends EventEmitter {
         if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
           lastEmit = now;
           const elapsed = Math.max(0.05, (now - startTime) / 1000);
-          const speedBps = Math.round(receivedBytes / elapsed);
+          const speedBps = Math.round((receivedBytes - effectiveOffset) / elapsed);
           this.emit('transfer-progress', {
             transferId,
             receivedBytes,
-            totalBytes: contentLen || receivedBytes,
+            totalBytes: totalExpected || receivedBytes,
             speedBps
           });
           const ws = this.wsByPeer.get(deviceId);
@@ -922,27 +1115,33 @@ class LanEngine extends EventEmitter {
             this._sendWs(ws, 'transfer-progress', {
               transferId,
               receivedBytes,
-              totalBytes: contentLen || receivedBytes,
+              totalBytes: totalExpected || receivedBytes,
               speedBps
             });
           }
         }
       });
 
-      res.on('error', (err) => fail(err.message));
-      writeStream.on('error', (err) => fail(err.message));
+      res.on('error', (err) => interrupt(err.message));
+      res.on('aborted', () => interrupt('Connection lost — tap Resume when Wi-Fi returns'));
+      writeStream.on('error', (err) => interrupt(err.message));
 
       res.on('end', () => {
+        if (aborted) return;
+        if (totalExpected > 0 && receivedBytes < totalExpected) {
+          writeStream.end(() => interrupt('Partial transfer — tap Resume to continue'));
+          return;
+        }
         writeStream.end(() => {
           const actualSha = hash.digest('hex');
           const expectedSha = res.headers['x-sha256'] || this.pendingVerifications.get(transferId);
           if (expectedSha && expectedSha !== actualSha) {
-            try {
-              fs.unlinkSync(partPath);
-            } catch (_) {}
+            this.resumableIncoming.delete(transferId);
+            try { fs.unlinkSync(partPath); } catch (_) {}
             this.emit('transfer-error', { transferId, message: 'Checksum verification failed' });
             return;
           }
+          this.resumableIncoming.delete(transferId);
           fs.renameSync(partPath, finalPath);
           const elapsed = Math.max(0.01, (Date.now() - startTime) / 1000);
           const completed = {
@@ -951,7 +1150,7 @@ class LanEngine extends EventEmitter {
             receivedBytes,
             status: 'done',
             sha256: actualSha,
-            speedBps: Math.round(receivedBytes / elapsed)
+            speedBps: Math.round((receivedBytes - effectiveOffset) / elapsed)
           };
           this.configStore.addHistoryItem(completed);
           this.emit('transfer-complete', completed);
@@ -964,11 +1163,25 @@ class LanEngine extends EventEmitter {
     });
 
     req.on('error', (err) => {
-      try {
-        if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
-      } catch (_) {}
-      this.emit('transfer-error', { transferId, message: err.message });
+      const interrupted = { ...item, status: 'interrupted', receivedBytes: resumeOffset, error: err.message };
+      this.configStore.addHistoryItem(interrupted);
+      this.emit('transfer-error', { transferId, message: err.message, resumable: true, receivedBytes: resumeOffset });
     });
+  }
+
+  resumeTransfer(transferId) {
+    const rec = this.resumableIncoming.get(transferId);
+    if (rec && rec.offer && rec.peerId) {
+      this._pullFileFromPeer(rec.peerId, rec.offer, true);
+      return { ok: true, mode: 'pull' };
+    }
+    const histItem = (this.configStore.get().history || []).find((h) => h.id === transferId);
+    if (histItem && histItem.direction === 'out' && histItem.filePath && fs.existsSync(histItem.filePath)) {
+      const peer = this._resolveTargetPeer(histItem.targetId);
+      this._sendSingleFile(histItem.filePath, peer, transferId);
+      return { ok: true, mode: 'push' };
+    }
+    return { ok: false, error: 'Cannot resume: original file or peer session expired' };
   }
 
   sendText(text, targetDeviceId = null) {
@@ -1002,20 +1215,26 @@ class LanEngine extends EventEmitter {
 
   async sendFiles(filePaths, targetDeviceId = null) {
     const targetPeer = this._resolveTargetPeer(targetDeviceId);
-    const results = [];
-
+    const expanded = [];
     for (const rawPath of filePaths) {
       if (!fs.existsSync(rawPath)) continue;
       const stat = fs.statSync(rawPath);
-      if (stat.isDirectory()) {
-        const inner = this._walkFiles(rawPath);
-        for (const f of inner) {
-          results.push(await this._sendSingleFile(f, targetPeer));
-        }
-      } else {
-        results.push(await this._sendSingleFile(rawPath, targetPeer));
-      }
+      if (stat.isDirectory()) expanded.push(...this._walkFiles(rawPath));
+      else expanded.push(rawPath);
     }
+
+    if (expanded.length === 0) return [];
+    const results = new Array(expanded.length);
+    let cursor = 0;
+
+    const workerCount = Math.min(PARALLEL_TRANSFERS, expanded.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (cursor < expanded.length) {
+        const idx = cursor++;
+        results[idx] = await this._sendSingleFile(expanded[idx], targetPeer);
+      }
+    });
+    await Promise.all(workers);
     return results;
   }
 
@@ -1041,14 +1260,68 @@ class LanEngine extends EventEmitter {
     throw new Error('No device connected on the same Wi-Fi yet');
   }
 
-  _sendSingleFile(filePath, peer) {
-    return new Promise((resolve, reject) => {
-      const stat = fs.statSync(filePath);
-      const name = path.basename(filePath);
-      const transferId = crypto.randomUUID();
-      const mime = getMimeType(filePath);
-      const ts = Date.now();
+  async _sendSingleFile(filePath, peer, existingTransferId = null) {
+    const stat = fs.statSync(filePath);
+    const name = path.basename(filePath);
+    const transferId = existingTransferId || crypto.randomUUID();
+    const mime = getMimeType(filePath);
+    const ts = Date.now();
 
+    // Browser web clients don't host /api/upload — offer pull over WS
+    if (peer.platform === 'web') {
+      this.outgoingTransfers.set(transferId, {
+        filePath,
+        name,
+        size: stat.size,
+        mime,
+        targetDeviceId: peer.deviceId,
+        ts
+      });
+      const ws = this.wsByPeer.get(peer.deviceId);
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        throw new Error('Browser peer disconnected');
+      }
+      const item = {
+        id: transferId,
+        kind: 'file',
+        direction: 'out',
+        name,
+        size: stat.size,
+        filePath,
+        status: 'done',
+        receivedBytes: stat.size,
+        targetId: peer.deviceId,
+        targetName: peer.deviceName,
+        ts
+      };
+      this.configStore.addHistoryItem(item);
+      this.emit('transfer-complete', item);
+      this._sendWs(ws, 'pull-offer', {
+        transferId,
+        name,
+        size: stat.size,
+        mime,
+        senderId: this.identity.deviceId,
+        senderName: this.identity.deviceName,
+        ts
+      });
+      return item;
+    }
+
+    let offset = 0;
+    if (existingTransferId) {
+      try {
+        const st = await this._fetchJson(
+          `http://${peer.ip}:${peer.httpPort}/api/upload-status/${encodeURIComponent(transferId)}`,
+          1500
+        );
+        if (st && st.exists && st.receivedBytes > 0 && st.receivedBytes < stat.size) {
+          offset = st.receivedBytes;
+        }
+      } catch (_) {}
+    }
+
+    return new Promise((resolve, reject) => {
       const item = {
         id: transferId,
         kind: 'file',
@@ -1057,7 +1330,7 @@ class LanEngine extends EventEmitter {
         size: stat.size,
         filePath,
         status: 'transferring',
-        receivedBytes: 0,
+        receivedBytes: offset,
         speedBps: 0,
         targetId: peer.deviceId,
         targetName: peer.deviceName,
@@ -1065,6 +1338,7 @@ class LanEngine extends EventEmitter {
       };
       this.emit('transfer-start', item);
 
+      const remainingBytes = Math.max(0, stat.size - offset);
       const req = http.request(
         {
           hostname: peer.ip,
@@ -1073,10 +1347,11 @@ class LanEngine extends EventEmitter {
           method: 'POST',
           headers: {
             'Content-Type': 'application/octet-stream',
-            'Content-Length': stat.size,
+            'Content-Length': remainingBytes,
             'X-File-Name': encodeURIComponent(name),
             'X-File-Size': String(stat.size),
             'X-Transfer-Id': transferId,
+            'X-Offset': String(offset),
             'X-Sender-Id': this.identity.deviceId,
             'X-Sender-Name': encodeURIComponent(this.identity.deviceName)
           }
@@ -1092,7 +1367,7 @@ class LanEngine extends EventEmitter {
                 ...item,
                 status: 'done',
                 receivedBytes: stat.size,
-                speedBps: Math.round(stat.size / elapsed)
+                speedBps: Math.round(remainingBytes / elapsed)
               };
               this.configStore.addHistoryItem(completed);
               this.emit('transfer-complete', completed);
@@ -1107,10 +1382,9 @@ class LanEngine extends EventEmitter {
       );
 
       const startTime = Date.now();
-      let sentBytes = 0;
+      let sentBytes = offset;
       let lastEmit = 0;
-      const hash = crypto.createHash('sha256');
-      const stream = fs.createReadStream(filePath, { highWaterMark: CHUNK_SIZE });
+      const stream = fs.createReadStream(filePath, { start: offset, highWaterMark: CHUNK_SIZE });
 
       this.activeUploads.set(transferId, {
         abort: () => {
@@ -1121,7 +1395,6 @@ class LanEngine extends EventEmitter {
 
       stream.on('data', (chunk) => {
         sentBytes += chunk.length;
-        hash.update(chunk);
         const now = Date.now();
         if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
           lastEmit = now;
@@ -1130,7 +1403,7 @@ class LanEngine extends EventEmitter {
             transferId,
             receivedBytes: sentBytes,
             totalBytes: stat.size,
-            speedBps: Math.round(sentBytes / elapsed)
+            speedBps: Math.round((sentBytes - offset) / elapsed)
           });
         }
       });
@@ -1142,7 +1415,6 @@ class LanEngine extends EventEmitter {
 
       req.on('error', (err) => {
         this.activeUploads.delete(transferId);
-        // Fallback: offer pull over WS if direct POST failed
         const ws = this.wsByPeer.get(peer.deviceId);
         if (ws && ws.readyState === WebSocket.OPEN && !err.message.includes('Cancelled')) {
           this.outgoingTransfers.set(transferId, {
@@ -1165,12 +1437,98 @@ class LanEngine extends EventEmitter {
           resolve({ ...item, status: 'transferring' });
           return;
         }
-        this.emit('transfer-error', { transferId, message: err.message });
+        const interrupted = { ...item, status: 'interrupted', receivedBytes: sentBytes, error: err.message };
+        this.configStore.addHistoryItem(interrupted);
+        this.emit('transfer-error', { transferId, message: err.message, resumable: true });
         reject(err);
       });
 
       stream.pipe(req);
     });
+  }
+
+  async runSpeedTest(targetDeviceId = null) {
+    const peer = this._resolveTargetPeer(targetDeviceId);
+    if (peer.platform === 'web') {
+      throw new Error('Speed test requires the AlterDrop mobile or desktop app');
+    }
+
+    // 1. Ping RTT (average of 3 pings)
+    const pings = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      await this._fetchJson(`http://${peer.ip}:${peer.httpPort}/api/ping`, 2000);
+      pings.push(performance.now() - t0);
+    }
+    const pingMs = Math.max(1, Math.round(pings.reduce((a, b) => a + b, 0) / pings.length));
+
+    // 2. Download test (16 MB from peer -> PC)
+    const dlBytes = 16 * 1024 * 1024;
+    const dlStart = performance.now();
+    const actualDl = await new Promise((resolve, reject) => {
+      let got = 0;
+      const req = http.get(`http://${peer.ip}:${peer.httpPort}/api/speedtest?bytes=${dlBytes}`, { timeout: 15000 }, (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`Peer speedtest HTTP ${res.statusCode}`));
+          return;
+        }
+        res.on('data', (c) => { got += c.length; });
+        res.on('end', () => resolve(got));
+        res.on('error', reject);
+      });
+      req.on('error', reject);
+    });
+    const dlSecs = Math.max(0.01, (performance.now() - dlStart) / 1000);
+    const downloadBps = Math.round(actualDl / dlSecs);
+
+    // 3. Upload test (16 MB from PC -> peer)
+    const ulBytes = 16 * 1024 * 1024;
+    const ulChunk = Buffer.alloc(65536, 0x62);
+    const ulStart = performance.now();
+    await new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: peer.ip,
+          port: peer.httpPort,
+          path: '/api/speedtest',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Content-Length': ulBytes
+          },
+          timeout: 15000
+        },
+        (res) => {
+          res.resume();
+          res.on('end', resolve);
+        }
+      );
+      req.on('error', reject);
+      let sent = 0;
+      const pump = () => {
+        while (sent < ulBytes) {
+          const left = ulBytes - sent;
+          const slice = left >= ulChunk.length ? ulChunk : ulChunk.subarray(0, left);
+          sent += slice.length;
+          if (!req.write(slice)) {
+            req.once('drain', pump);
+            return;
+          }
+        }
+        req.end();
+      };
+      pump();
+    });
+    const ulSecs = Math.max(0.01, (performance.now() - ulStart) / 1000);
+    const uploadBps = Math.round(ulBytes / ulSecs);
+
+    return {
+      peerName: peer.deviceName,
+      pingMs,
+      downloadBps,
+      uploadBps
+    };
   }
 
   cancelTransfer(transferId) {
@@ -1183,10 +1541,13 @@ class LanEngine extends EventEmitter {
   }
 
   getNetworkInfo() {
+    const info = getLocalNetworkInfo();
+    const firstIp = info.addresses[0]?.address || '127.0.0.1';
     return {
       ...this.identity,
       discoveryPort: this.discoveryPort,
-      interfaces: getLocalNetworkInfo().addresses
+      interfaces: info.addresses,
+      webUrl: `http://${firstIp}:${this.actualHttpPort}`
     };
   }
 
@@ -1199,6 +1560,7 @@ module.exports = {
   LanEngine,
   DISCOVERY_PORT,
   DEFAULT_HTTP_PORT,
+  PARALLEL_TRANSFERS,
   sanitizeFilename,
   resolveUniqueFilePath,
   getLocalNetworkInfo

@@ -12,8 +12,8 @@ const VERSION_JSON_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases
 const API_LATEST_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 const RAW_UI_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/shared/index.html`;
 const RELEASES_PAGE_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
-const APP_VERSION = '1.0.0';
-const APP_VERSION_CODE = 1;
+const APP_VERSION = '1.1.0';
+const APP_VERSION_CODE = 2;
 
 function compareSemver(a, b) {
   const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
