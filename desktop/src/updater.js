@@ -12,8 +12,8 @@ const VERSION_JSON_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases
 const API_LATEST_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 const RAW_UI_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/shared/index.html`;
 const RELEASES_PAGE_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`;
-const APP_VERSION = '1.1.0';
-const APP_VERSION_CODE = 2;
+const APP_VERSION = '1.1.1';
+const APP_VERSION_CODE = 3;
 
 function compareSemver(a, b) {
   const pa = String(a || '0.0.0').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -233,6 +233,37 @@ class DesktopUpdater {
     return dest;
   }
 
+  buildApplyScript(srcPath, destPath, pidToWait, launchAfter = true) {
+    const sq = (s) => String(s).replace(/'/g, "''");
+    return [
+      `$ErrorActionPreference = 'Stop'`,
+      `$src = '${sq(srcPath)}'`,
+      `$dst = '${sq(destPath)}'`,
+      `$pidToWait = ${Number(pidToWait) || 0}`,
+      `if ($pidToWait -gt 0) { try { Wait-Process -Id $pidToWait -Timeout 20 -ErrorAction SilentlyContinue } catch {} }`,
+      `$replaced = $false`,
+      `for ($i = 0; $i -lt 45; $i++) {`,
+      `  $stubRunning = Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $dst } catch { $false } }`,
+      `  if (-not $stubRunning) {`,
+      `    try {`,
+      `      [System.IO.File]::Copy($src, $dst, $true)`,
+      `      if ((Get-Item -LiteralPath $dst).Length -eq (Get-Item -LiteralPath $src).Length) {`,
+      `        $replaced = $true`,
+      `        break`,
+      `      }`,
+      `    } catch {}`,
+      `  }`,
+      `  Start-Sleep -Milliseconds 350`,
+      `}`,
+      `if ($replaced) {`,
+      `  Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue`,
+      launchAfter ? `  Start-Process -FilePath $dst` : `  # relaunch disabled in test`,
+      `} else {`,
+      launchAfter ? `  Start-Process -FilePath $src` : `  throw 'Could not replace locked target'`,
+      `}`
+    ].join('\r\n');
+  }
+
   installAndRelaunch(app) {
     if (!this.downloadedExePath || !fs.existsSync(this.downloadedExePath)) {
       throw new Error('Update has not been downloaded yet');
@@ -242,20 +273,22 @@ class DesktopUpdater {
     const downloaded = this.downloadedExePath;
 
     if (portableExe && fs.existsSync(portableExe)) {
-      const psScript = [
-        `$pidToWait = ${process.pid}`,
-        `try { Wait-Process -Id $pidToWait -Timeout 15 -ErrorAction SilentlyContinue } catch {}`,
-        `Start-Sleep -Milliseconds 500`,
-        `Copy-Item -LiteralPath '${downloaded.replace(/'/g, "''")}' -Destination '${portableExe.replace(/'/g, "''")}' -Force`,
-        `Start-Process -FilePath '${portableExe.replace(/'/g, "''")}'`
-      ].join('; ');
+      const scriptPath = path.join(os.tmpdir(), 'alterdrop-apply-update.ps1');
+      const psBody = this.buildApplyScript(downloaded, portableExe, process.pid, true);
+      fs.writeFileSync(scriptPath, psBody, 'utf8');
 
-      const child = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psScript], {
-        detached: true,
-        stdio: 'ignore'
-      });
+      const child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath],
+        {
+          cwd: os.tmpdir(),
+          detached: true,
+          stdio: 'ignore'
+        }
+      );
       child.unref();
       app.quit();
+      setTimeout(() => app.exit(0), 700);
       return { mode: 'replaced-portable', path: portableExe };
     }
 
@@ -266,7 +299,7 @@ class DesktopUpdater {
     const targetExe = path.join(outDir, `AlterDrop-v${verTag}.exe`);
     fs.copyFileSync(downloaded, targetExe);
 
-    const child = spawn(targetExe, [], { detached: true, stdio: 'ignore' });
+    const child = spawn(targetExe, [], { cwd: outDir, detached: true, stdio: 'ignore' });
     child.unref();
     app.quit();
     return { mode: 'launched-new', path: targetExe };

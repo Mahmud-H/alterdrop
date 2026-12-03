@@ -190,7 +190,12 @@ class LanEngine extends EventEmitter {
       this.wss = null;
     }
     if (this.server) {
-      await new Promise((resolve) => this.server.close(() => resolve()));
+      await new Promise((resolve) => {
+        this.server.close(() => resolve());
+        if (typeof this.server.closeAllConnections === 'function') {
+          this.server.closeAllConnections();
+        }
+      });
       this.server = null;
     }
   }

@@ -1,9 +1,9 @@
 {
-  "version": "1.1.0",
-  "versionCode": 2,
-  "minNative": 2,
-  "uiRev": 2,
-  "notes": "Auto clipboard sync, image previews & gallery, Windows right-click & auto-start, web browser client, search & pinned snippets, transfer resume, 4x parallel files, Wi-Fi speed test, auto-open links, custom save folder, and Quick Settings clipboard tile.",
+  "version": "1.1.1",
+  "versionCode": 3,
+  "minNative": 3,
+  "uiRev": 3,
+  "notes": "Fix Windows portable EXE self-update file-lock replacement so future Windows updates apply and relaunch automatically.",
   "apkUrl": "https://github.com/Mahmud-H/alterdrop/releases/latest/download/AlterDrop.apk",
   "exeUrl": "https://github.com/Mahmud-H/alterdrop/releases/latest/download/AlterDrop.exe"
 }
